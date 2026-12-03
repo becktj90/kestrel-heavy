@@ -12,6 +12,7 @@ using Kestrel.Core.Designer;
 using Kestrel.Core.Flight;
 using Kestrel.Core.Hangar;
 using Kestrel.Core.Json;
+using Kestrel.Game.Audio;
 using Kestrel.Game.Guide;
 using Kestrel.Slice.DesignerV3.Stepper;
 using UnityEngine;
@@ -60,6 +61,13 @@ namespace Kestrel.Slice.DesignerV3
         public event Action<bool> EngineerChanged;
         public event Action LaunchRequested;
         public event Action<FlightRisk> RiskJump;
+        /// <summary>A build-panel sound cue ("designer.tab", "designer.fix", "designer.fixall", "designer.clear", "designer.ready",
+        /// "designer.denied"). SliceApp plays it; the panel stays free of audio code.</summary>
+        public event Action<string> Sound;
+        void Cue(string id) => Sound?.Invoke(id);
+        /// <summary>Gate was Ready at the last launch-row build: -1 unknown, 0 not ready, 1 ready. Cues "ready" only on a change the player caused.</summary>
+        int lastReady = -1;
+        bool playerEdited;
         public event Action<string> FieldFocused;
         /// <summary>Open, collapsed, or Guided vs All parts changed. SliceApp hides its own launch reason while the
         /// free designer's launch row shows it, so it re-checks on every switch, not only on the next edit.</summary>
@@ -119,6 +127,7 @@ namespace Kestrel.Slice.DesignerV3
             tabs.style.flexWrap = Wrap.Wrap;
             tabs.style.width = Length.Percent(100);
             tabs.style.flexShrink = 0;
+            tabs.RegisterCallback<GeometryChangedEvent>(_ => LayoutTabs());
             root.Add(tabs);
 
             scroll = new ScrollView(ScrollViewMode.Vertical) { name = "designer-scroll" };
@@ -436,6 +445,7 @@ namespace Kestrel.Slice.DesignerV3
 
         void OnChanged()
         {
+            playerEdited = true;
             launchConfirmArmed = false;
             if (tutorialOn) tutorialIndex = DesignerV3Tutorial.Advance(tutorialSteps, tutorialIndex);
             float y = scroll != null ? scroll.scrollOffset.y : 0f;
@@ -467,8 +477,13 @@ namespace Kestrel.Slice.DesignerV3
             foreach (var t in DesignerV3Tabs.Visible(engineer, landscape, more))
             {
                 var captured = t;
-                var b = ui.Btn(DesignerV3Tabs.Label(t, engineer, landscape), () => Show(captured), DesignerV3Tabs.VoiceOver(t), minWidthPt: 56f);
+                var b = ui.Btn(DesignerV3Tabs.Label(t, engineer, landscape), () =>
+                {
+                    if (captured != tab) Cue("designer.tab");
+                    Show(captured);
+                }, DesignerV3Tabs.VoiceOver(t), minWidthPt: HangarUi.TargetPt);
                 b.name = "tab-" + t;
+                CompactTab(b);
                 tabButtons[t] = b;
                 tabs.Add(b);
             }
@@ -482,9 +497,46 @@ namespace Kestrel.Slice.DesignerV3
                 if (!more) return;
             }
             var mode = ui.Btn(engineer ? "Engineer" : "Simple", () => SetEngineer(!engineer),
-                engineer ? "Switch to Simple view" : "Switch to Engineer view", minWidthPt: 72f);
+                engineer ? "Engineer view is on. Tap for Simple view." : "Simple view is on. Tap for Engineer view.", minWidthPt: HangarUi.TargetPt);
             mode.name = "mode-toggle";
+            CompactTab(mode);
+            // A view switch, not a tab: outlined instead of filled, so it does not read as a sixth tab.
+            mode.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            mode.style.color = HangarUi.Dim;
+            mode.style.borderLeftWidth = 1; mode.style.borderRightWidth = 1; mode.style.borderTopWidth = 1; mode.style.borderBottomWidth = 1;
+            var edge = new Color(HangarUi.Dim.r, HangarUi.Dim.g, HangarUi.Dim.b, 0.5f);
+            mode.style.borderLeftColor = edge; mode.style.borderRightColor = edge; mode.style.borderTopColor = edge; mode.style.borderBottomColor = edge;
             tabs.Add(mode);
+            LayoutTabs();
+        }
+
+        /// <summary>Tabs share the row: smaller type and padding, one line, 44 pt tall. They grow to fill, or the row wraps whole.</summary>
+        void CompactTab(Button b)
+        {
+            b.style.fontSize = ui.U(14f);
+            b.style.paddingLeft = ui.U(6f); b.style.paddingRight = ui.U(6f);
+            b.style.marginLeft = ui.U(1.5f); b.style.marginRight = ui.U(1.5f);
+            b.style.whiteSpace = WhiteSpace.NoWrap;
+            b.style.flexGrow = 1;
+            b.style.flexShrink = 0;
+        }
+
+        /// <summary>One row when every tab's words fit it; else the row wraps (Engineer has ten tabs). Never a sideways scroller.</summary>
+        void LayoutTabs()
+        {
+            if (tabs == null) return;
+            float w = tabs.resolvedStyle.width;
+            if (float.IsNaN(w) || w < 8f) w = root.resolvedStyle.width;
+            if (float.IsNaN(w) || w < 8f) { tabs.style.flexWrap = Wrap.Wrap; return; }
+            float need = 0f;
+            foreach (var child in tabs.Children())
+            {
+                if (!(child is Button b)) continue;
+                float text = b.MeasureTextSize(b.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x;
+                if (float.IsNaN(text)) { tabs.style.flexWrap = Wrap.Wrap; return; }
+                need += text * 1.08f + ui.U(15f);   // padding and margins, with a margin for the font swap
+            }
+            tabs.style.flexWrap = need <= w ? Wrap.NoWrap : Wrap.Wrap;
         }
 
         void Rebuild()
@@ -514,6 +566,9 @@ namespace Kestrel.Slice.DesignerV3
             }
             heldScroll = -1f;
             DesignerChrome.Apply(root);
+            // The fonts just changed the text widths the strip and tab row were measured with: decide again.
+            LayoutStrip();
+            LayoutTabs();
             NotifyView();
         }
 
@@ -647,7 +702,7 @@ namespace Kestrel.Slice.DesignerV3
                     if (string.IsNullOrEmpty(t.text)) continue;
                     float need = t.MeasureTextSize(t.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x;
                     if (float.IsNaN(need)) continue;
-                    if (need > share) return false;
+                    if (need * 1.08f > share) return false;
                 }
             return true;
         }
@@ -662,13 +717,24 @@ namespace Kestrel.Slice.DesignerV3
             double have = readout.totalDeltaV;
             double need = readout.required;
             double span = Math.Max(have, Math.Max(need, 1));
-            var caption = ui.Text(DesignerCoach.BudgetLine(have, need), HangarUi.SmallPt);
+            // One headline you can read at a glance, the numbers under it, then the bar.
+            var head = DesignerPanelPlan.Speed(have, need);
+            var color = head.State == SpeedState.Short ? HangarUi.Amber : head.State == SpeedState.Tight ? HangarUi.Amber : HangarUi.Green;
+            string mark = head.State == SpeedState.Short ? "\u26A0 " : "\u2713 ";
+            var caption = ui.Text(mark + head.Text, HangarUi.BodyPt, color, bold: true);
             caption.name = "dv-budget-label";
             caption.style.whiteSpace = WhiteSpace.Normal;
+            caption.tooltip = head.Detail;
             budgetRow.Add(caption);
+            var detail = ui.Text(head.Detail, HangarUi.SmallPt, HangarUi.Dim);
+            detail.name = "dv-budget-detail";
+            detail.style.whiteSpace = WhiteSpace.Normal;
+            budgetRow.Add(detail);
             var track = new VisualElement { name = "dv-budget-track" };
-            track.style.height = 8;
+            track.style.height = 6;
             track.style.width = Length.Percent(100);
+            track.style.marginTop = ui.U(3f);
+            track.style.marginBottom = ui.U(4f);
             track.style.backgroundColor = HangarUi.ChipOff;
             track.style.overflow = Overflow.Hidden;
             var fill = new VisualElement { name = "dv-budget-fill" };
@@ -689,9 +755,8 @@ namespace Kestrel.Slice.DesignerV3
                 riskRow.style.display = DisplayStyle.None;
                 return;
             }
-            var readout = Readout.Quick(C, D);
-            var notices = DesignerNotices.Collect(session.Advisories, readout.risks);
-            if (notices.Count == 0)
+            var rows = CurrentRows();
+            if (rows.Count == 0)
             {
                 riskRow.style.display = DisplayStyle.None;
                 return;
@@ -699,39 +764,112 @@ namespace Kestrel.Slice.DesignerV3
             riskRow.style.display = DisplayStyle.Flex;
             riskRow.style.flexDirection = FlexDirection.Column;
             riskRow.style.width = Length.Percent(100);
-            for (int i = 0; i < notices.Count; i++)
+
+            // Header: the same count as the pill over the rocket, and one button for all of it.
+            var header = ui.Row(2f);
+            header.name = "risk-header";
+            header.style.width = Length.Percent(100);
+            var count = ui.Text(DesignerNotices.Chip(rows.ConvertAll(r => r.Notice)), HangarUi.BodyPt, HangarUi.Amber, bold: true);
+            count.name = "risk-count";
+            count.style.flexGrow = 1;
+            count.style.flexShrink = 1;
+            count.style.minWidth = 0;
+            header.Add(count);
+            if (DesignerPanelPlan.ShowFixAll(rows))
             {
-                var notice = notices[i];
-                var card = ui.Column();
+                var all = ui.Btn("Fix all", FixAll, "Fix all " + DesignerPanelPlan.FixableCount(rows) + " things that have a fix", bg: HangarUi.ChipOn, fg: HangarUi.Ink, minWidthPt: 84f);
+                all.name = "risk-fix-all";
+                all.AddToClassList(AudioDirector.OwnCueClass);
+                Word(all);
+                header.Add(all);
+            }
+            riskRow.Add(header);
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var notice = row.Notice;
+                var card = ui.Row(0f);
                 card.name = "risk-" + (string.IsNullOrEmpty(notice.code) ? "x" : notice.code);
-                card.style.overflow = Overflow.Visible;
-                card.style.marginBottom = 4;
                 card.style.width = Length.Percent(100);
+                card.style.minHeight = ui.U(HangarUi.TargetPt);
+                card.style.marginBottom = ui.U(3f);
+                card.style.backgroundColor = HangarUi.Card;
+                ui.Radius(card.style, 8f);
+                card.style.overflow = Overflow.Hidden;
+                // The colour sits on a bar at the left edge; the words keep full contrast on the dark card.
+                var bar = new VisualElement { name = "risk-bar-" + i };
+                bar.style.width = ui.U(4f);
+                bar.style.alignSelf = Align.Stretch;
+                bar.style.flexShrink = 0;
+                bar.style.backgroundColor = notice.level == "red" ? HangarUi.Red : HangarUi.Amber;
+                card.Add(bar);
                 string body = notice.text;
                 if (engineer && !string.IsNullOrEmpty(notice.detail) && notice.detail != notice.text && !ShownText.Jargon(notice.detail))
                     body = notice.text + " " + notice.detail;
-                var text = ui.Text(body, HangarUi.SmallPt, Color.white);
+                var text = ui.Text(body, HangarUi.SmallPt, HangarUi.TextColor);
                 text.name = "risk-text-" + i;
                 text.style.whiteSpace = WhiteSpace.Normal;
-                text.style.overflow = Overflow.Visible;
-                text.style.backgroundColor = notice.level == "red" ? HangarUi.Red : HangarUi.Amber;
-                text.style.paddingLeft = 8;
-                text.style.paddingRight = 8;
-                text.style.paddingTop = 6;
-                text.style.paddingBottom = 6;
+                text.style.flexGrow = 1;
+                text.style.flexShrink = 1;
+                text.style.minWidth = 0;
+                text.style.paddingLeft = ui.U(8f);
+                text.style.paddingRight = ui.U(4f);
+                text.style.paddingTop = ui.U(5f);
+                text.style.paddingBottom = ui.U(5f);
+                text.style.marginLeft = 0; text.style.marginRight = 0;
                 text.tooltip = body;
                 card.Add(text);
                 var captured = notice;
-                var fix = ui.Btn("Fix it", () => FixNotice(captured), "Fix it. " + captured.text, minWidthPt: 44f);
+                // "Fix it" repairs; a row with no repair only opens the tab that holds it, and says so.
+                var fix = ui.Btn(row.Fixable ? "Fix it" : "Open", () => FixNotice(captured),
+                    (row.Fixable ? "Fix it. " : "Open the tab for this. ") + captured.text, minWidthPt: 64f);
                 fix.name = "risk-fix-" + (string.IsNullOrEmpty(notice.code) ? "x" : notice.code);
+                fix.AddToClassList(AudioDirector.OwnCueClass);
+                Word(fix);
+                fix.style.marginRight = ui.U(4f);
                 card.Add(fix);
                 riskRow.Add(card);
             }
         }
 
+        List<FixRow> CurrentRows()
+        {
+            var readout = Readout.Quick(C, D);
+            var notices = DesignerNotices.Collect(session.Advisories, readout.risks);
+            return DesignerPanelPlan.Rows(notices, readout.risks);
+        }
+
+        int NoticeCount() => CurrentRows().Count;
+
+        /// <summary>Fix every row that has a repair, one at a time, re-reading the list after each so a fix that clears
+        /// another row is not run twice. Each step is the same <see cref="DesignerRepair.Fix"/> as its own Fix it button; it
+        /// is one undo step. Stays on the current tab.</summary>
+        void FixAll()
+        {
+            var tried = new HashSet<string>();
+            int repaired = 0, before = NoticeCount();
+            for (int step = 0; step < DesignerPanelPlan.MaxFixAllSteps; step++)
+            {
+                var next = DesignerPanelPlan.NextFix(CurrentRows(), tried);
+                if (next == null) break;
+                tried.Add(DesignerNotices.Key(next.Risk.kind));
+                string snap = HangarSession.Snapshot(session.Design);
+                ApplyReportedFix(next.Risk.kind, next.Risk.tab, jump: false, gestureKey: "fix.all");
+                if (HangarSession.Snapshot(session.Design) != snap) repaired++;
+            }
+            End();
+            int left = NoticeCount();
+            NoteRepair(DesignerPanelPlan.FixAllNote(repaired, left));
+            Cue(repaired <= 0 ? "designer.denied" : left < before ? "designer.fixall" : "designer.fix");
+        }
+
         void FixNotice(DesignerNotice notice)
         {
             if (notice == null) return;
+            int before = NoticeCount();
+            string snap = HangarSession.Snapshot(session.Design);
+            bool fixable = DesignerPanelPlan.RiskFor(notice, Readout.Quick(C, D).risks) != null;
             if (!string.IsNullOrEmpty(notice.tab))
                 Show(DesignerV3Tabs.FromRiskTab(notice.tab));
             var risks = Readout.Quick(C, D).risks;
@@ -744,10 +882,13 @@ namespace Kestrel.Slice.DesignerV3
                     if (DesignerNotices.Key(risk.kind) == DesignerNotices.Key(notice.code))
                     {
                         Repair(risk);
-                        return;
+                        break;
                     }
                 }
             }
+            if (!fixable) return;   // "Open" only moved to a tab: the tab cue already played nothing, and nothing was fixed.
+            bool changed = HangarSession.Snapshot(session.Design) != snap;
+            Cue(!changed ? "designer.denied" : NoticeCount() < before ? "designer.clear" : "designer.fix");
         }
 
         /// <summary>B-10: the launch gate on the live readout. <paramref name="settle"/> finishes a stale reference
@@ -778,6 +919,11 @@ namespace Kestrel.Slice.DesignerV3
         {
             confirmRow.Clear();
             var gate = Gate();
+            // Ready cue: only when the player's own edit or fix took the gate from not-ready to ready.
+            int readyNow = gate.Ready ? 1 : 0;
+            if (readyNow == 1 && lastReady == 0 && playerEdited) Cue("designer.ready");
+            if (gate.state != LaunchGateState.Checking) lastReady = readyNow;
+            playerEdited = false;
             if (gate.state == LaunchGateState.Blocked)
             {
                 // One plain reason and the tab that fixes it (LANDSCAPE_WEB_BRIEF B-10). Never "Ready".
@@ -790,7 +936,7 @@ namespace Kestrel.Slice.DesignerV3
                         if (DesignerV3Risk.NeedsConfirm(true, launchConfirmArmed)) { launchConfirmArmed = true; BuildLaunchRow(); return; }
                         LaunchRequested?.Invoke();
                     }, DesignerV3Risk.ConfirmTitle + ". " + gate.Line, minWidthPt: 120f);
-                    if (!launchConfirmArmed) off.style.backgroundColor = HangarUi.Amber;
+                    if (!launchConfirmArmed) { off.style.backgroundColor = HangarUi.Amber; off.style.color = HangarUi.Ink; }
                 }
                 else
                 {
@@ -798,6 +944,7 @@ namespace Kestrel.Slice.DesignerV3
                     off.SetEnabled(false);
                 }
                 off.name = "launch-btn";
+                Primary(off, gate.CanLaunch && launchConfirmArmed);
                 confirmRow.Add(GateLine(gate.Line));
                 confirmRow.Add(Word(off));
                 // F2: Fix it repairs a predicted failure, speed or fit shortfall (the report's repair). A validation
@@ -831,6 +978,7 @@ namespace Kestrel.Slice.DesignerV3
                     if (ready && !DesignerV3Strip.HasRedRisk(Readout.Quick(C, D))) LaunchRequested?.Invoke();
                 }, "Checking the test flight first", minWidthPt: 120f);
                 check.name = "launch-btn";
+                Primary(check, true);
                 confirmRow.Add(GateLine(LaunchGate.Checking));
                 confirmRow.Add(Word(check));
                 return;
@@ -849,8 +997,21 @@ namespace Kestrel.Slice.DesignerV3
                 LaunchRequested?.Invoke();
             }, red ? DesignerV3Risk.ConfirmTitle : "Launch this design", minWidthPt: 120f);
             b.name = "launch-btn";
-            if (red && !launchConfirmArmed) b.style.backgroundColor = HangarUi.Amber;
+            Primary(b, true);
+            if (red && !launchConfirmArmed) { b.style.backgroundColor = HangarUi.Amber; b.style.color = HangarUi.Ink; }
             confirmRow.Add(Word(b));
+        }
+
+        /// <summary>Launch is the one primary action: it takes the row's spare width, filled and bold. Secondary buttons beside it stay quiet.
+        /// <paramref name="fill"/> is false for a disabled Launch, which stays grey, and for the amber "Launch anyway" ask.</summary>
+        static void Primary(Button b, bool fill)
+        {
+            b.style.flexGrow = 2;
+            b.style.flexBasis = Length.Percent(40);
+            b.style.unityFontStyleAndWeight = FontStyle.Bold;
+            if (!fill) return;
+            b.style.backgroundColor = HangarUi.ChipOn;
+            b.style.color = HangarUi.Ink;
         }
 
         /// <summary>A launch-row button keeps its words on one line and wraps as a whole.</summary>
@@ -1292,14 +1453,17 @@ namespace Kestrel.Slice.DesignerV3
             }
         }
 
-        public void ApplyReportedFix(string kind, string tabId)
+        public void ApplyReportedFix(string kind, string tabId) => ApplyReportedFix(kind, tabId, true, null);
+
+        /// <summary>The same repair; Fix all passes <paramref name="jump"/> false to stay on the tab and a shared gesture key so the batch is one undo step.</summary>
+        void ApplyReportedFix(string kind, string tabId, bool jump, string gestureKey)
         {
             // F2: one Core repair for the report, the gate and the risk rows (DesignerRepair.Fix).
-            Show(DesignerV3Tabs.FromRiskTab(DesignerRepair.FixTab(kind, tabId)));
+            if (jump) Show(DesignerV3Tabs.FromRiskTab(DesignerRepair.FixTab(kind, tabId)));
             RepairOutcome outcome = null;
             // The mission on the pad (the one FlightDriver flies), so Fix it repairs until the gate seeds 1-5 fly clean.
             var mission = AscentFlight.CurrentMission();
-            Do(d => (outcome = DesignerRepair.Fix(C, d, kind, mission)).Edit);
+            Do(d => (outcome = DesignerRepair.Fix(C, d, kind, mission)).Edit, gestureKey);
             string note = outcome != null ? outcome.Note : "";
             NoteRepair(outcome != null && outcome.DeltaV ? PlayerText.ForPlayer(note) : note);
         }

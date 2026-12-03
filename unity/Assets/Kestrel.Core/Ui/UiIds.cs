@@ -40,6 +40,8 @@ namespace Kestrel.Core.Ui
         public const string SettingsMusic = "settings-music";
         public const string SettingsSound = "settings-sound";
         public const string SettingsVoice = "settings-voice";
+        /// <summary>Button and build-panel sounds (kh.audio.ui.muted). Flight sound effects have their own Sound switch.</summary>
+        public const string SettingsUiSounds = "settings-ui-sounds";
         public const string SettingsSubtitles = "settings-subtitles";
         public const string SettingsSandbox = "settings-sandbox";
         public const string SettingsReduceMotion = "settings-reduce-motion";
@@ -71,7 +73,7 @@ namespace Kestrel.Core.Ui
         /// <summary>Every Settings control; <see cref="SettingsClose"/> last.</summary>
         public static readonly string[] SettingsControls =
         {
-            SettingsMusic, SettingsSound, SettingsVoice, SettingsSubtitles, SettingsSandbox, SettingsReduceMotion,
+            SettingsMusic, SettingsSound, SettingsUiSounds, SettingsVoice, SettingsSubtitles, SettingsSandbox, SettingsReduceMotion,
             SettingsReduceFlashing, SettingsHaptics,
             SettingsCodex, SettingsFullDesigner, SettingsCornerCharacter, SettingsCommentary, SettingsTimeWarp,
             SettingsRestartCareer, SettingsClose,

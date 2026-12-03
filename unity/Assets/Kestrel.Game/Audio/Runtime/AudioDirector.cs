@@ -15,6 +15,8 @@ namespace Kestrel.Game.Audio
     {
         public const int PoolSize = 12;
         public const string MutePref = "kh.audio.muted";
+        /// <summary>USS class on a button that plays its own cue, so the generic click does not stack on it.</summary>
+        public const string OwnCueClass = "kh-own-cue";
 
         AudioSource engine;
         readonly AudioSource[] pool = new AudioSource[PoolSize];
@@ -125,6 +127,15 @@ namespace Kestrel.Game.Audio
                 var clip = Resources.Load<AudioClip>("Sfx/" + file);
                 if (clip != null) clips[file] = clip;
             }
+            // Build-panel cues are made in code: no audio files, no paid tools.
+            foreach (var cue in UiCueSynth.Names)
+            {
+                var samples = UiCueSynth.Render(cue);
+                if (samples == null) continue;
+                var clip = AudioClip.Create(SfxCatalog.SynthFile(cue), samples.Length, 1, UiCueSynth.SampleRate, false);
+                clip.SetData(samples, 0);
+                clips[SfxCatalog.SynthFile(cue)] = clip;
+            }
             engine = CreateSource("Engine");
             engine.loop = true;
             for (int i = 0; i < PoolSize; i++) pool[i] = CreateSource("Sfx" + i);
@@ -140,12 +151,20 @@ namespace Kestrel.Game.Audio
             gate.Reset();
         }
 
+        /// <summary>A build-panel cue ("designer.tab", "designer.fix"...). Sound only: it is not forwarded to narration.</summary>
+        public void PlayUiCue(string id)
+        {
+            if (!SfxCatalog.TryResolve(id, out var spec) || !spec.Interface) return;
+            PlaySfx(id);
+        }
+
         void PlaySfx(string id)
         {
             if (id == "burn") engineBed = "burn-loop";
             else if (id == "liftoff" || id == "ignition" || id == "ignite") engineBed = "roar-loop";
             if (!SfxCatalog.TryResolve(id, out var spec)) return;
             if (muted) return;
+            if (spec.Interface && AudioPrefs.UiSoundsMuted) return;
             if (spec.Air && EngineMix.ExternalGain(alt) <= 0f) return;
             clock = Time.unscaledTime;
             if (!gate.Allow(spec.Name, spec.Lock, clock)) return;
@@ -154,7 +173,7 @@ namespace Kestrel.Game.Audio
             int priority = spec.Critical ? 2 : 1;
             var slot = voices.Acquire(spec.Name, priority);
             if (slot == null) return;
-            float gain = spec.Volume * MixerLevels.Bus(false, MixerLevels.Sfx, duck);
+            float gain = spec.Interface ? MixerLevels.UiCue(spec.Volume, duck) : spec.Volume * MixerLevels.Bus(false, MixerLevels.Sfx, duck);
             if (spec.Air) gain *= EngineMix.ExternalGain(alt);
             var src = pool[slot.Index];
             slot.Stop = () => { if (src != null) src.Stop(); };
@@ -209,7 +228,8 @@ namespace Kestrel.Game.Audio
         {
             var ve = evt.target as VisualElement;
             while (ve != null && !(ve is Button)) ve = ve.parent;
-            if (ve is Button) OnEvent("ui");
+            // A button with its own cue (the build panel's tabs and Fix buttons) skips the generic click.
+            if (ve is Button && !ve.ClassListContains(OwnCueClass)) OnEvent("ui");
         }
 
         AudioSource CreateSource(string sourceName)

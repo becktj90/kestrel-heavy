@@ -189,6 +189,7 @@ namespace Kestrel.Slice
                 if (designer != null)
                 {
                     designer.LaunchRequested += Launch;
+                    designer.Sound += PlayPanelCue;
                     // Designer / Hangar and Guided / All parts switches re-decide which launch reason shows.
                     designer.ViewChanged += ApplyValidation;
                 }
@@ -230,10 +231,25 @@ namespace Kestrel.Slice
         }
 
         /// <summary>Panel handle: collapse arrow, design name, and a dot while there are unsaved changes.</summary>
+        /// <summary>The sheet's title. A name the player chose stays; a generated campaign id ("n5-200000-k6") reads as "KH-4 Weather Eye rocket".</summary>
+        string headerKey, headerTitle;
+        string HeaderName()
+        {
+            string raw = session.SavedName ?? session.Design.Str("name") ?? "Design";
+            if (!DesignerPanelPlan.LooksLikeId(raw)) return raw;
+            string mid = session.Design.Str("missionId");
+            string key = raw + "|" + mid;
+            if (headerKey == key) return headerTitle;   // the campaign file is parsed once per design, not on every edit
+            var mission = Kestrel.Game.Shell.ScreenStub.LoadCampaign()?.ById(mid);
+            headerKey = key;
+            headerTitle = DesignerPanelPlan.FriendlyTitle(raw, mission?.Name, mission != null ? mission.Index : 0);
+            return headerTitle;
+        }
+
         void UpdateHandle()
         {
             if (designToggle == null) return;
-            string name = session != null ? (session.SavedName ?? session.Design.Str("name") ?? "Design") + (session.Dirty ? " •" : "") : "Design";
+            string name = session != null ? HeaderName() + (session.Dirty ? " •" : "") : "Design";
             designToggle.text = (designCollapsed ? "▲  " : "▼  ") + name;
         }
 
@@ -258,6 +274,13 @@ namespace Kestrel.Slice
             var step = nextIsRedo ? session.history.NextUndo : nextIsUndo ? session.history.NextRedo : session.history.NextUndo;
             PlayHaptic(HangarFeel.For(before, feelNow, stepped: true));
             Queue(HangarFeel.Announce(step, feelBase, feelNow, nextIsUndo, nextIsRedo));
+        }
+
+        /// <summary>Build-panel sound cues go to the flight audio director's interface channel (muted by "Button sounds").</summary>
+        void PlayPanelCue(string id)
+        {
+            var audio = flight != null ? flight.GetComponent<Kestrel.Game.Audio.AudioDirector>() : null;
+            audio?.PlayUiCue(id);
         }
 
         void PlayHaptic(Haptic h)

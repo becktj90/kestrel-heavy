@@ -13,11 +13,14 @@ namespace Kestrel.Game.Audio
         public const string MusicMutePref = "kh.audio.music.muted";
         public const string NarrationMutePref = "kh.audio.narration.muted";
         /// <summary>Full (0, default), Calls only (1), Off (2). A save from before it exists reads the narration mute (muted = Off).</summary>
+        /// <summary>Button and build-panel sounds. Off silences the interface sounds only; flight sound effects keep playing.</summary>
+        public const string UiSoundsMutePref = "kh.audio.ui.muted";
         public const string CommentaryPref = Commentary.Pref;
         public const string SubtitlesPref = "kh.settings.subtitles";
         public const string SandboxPref = "kh.settings.sandbox";
 
         public static bool MusicMuted => PlayerPrefs.GetInt(MusicMutePref, 0) == 1;
+        public static bool UiSoundsMuted => PlayerPrefs.GetInt(UiSoundsMutePref, 0) == 1;
         public static bool SfxMuted => PlayerPrefs.GetInt(AudioDirector.MutePref, 0) == 1;
         /// <summary>The voice is off. Calls only keeps the calls, so it is not muted: the guide voice follows this.</summary>
         public static bool NarrationMuted => CommentaryMode == Kestrel.Core.Flight.Narration.CommentaryMode.Off;
@@ -38,6 +41,12 @@ namespace Kestrel.Game.Audio
             PlayerPrefs.SetInt(MusicMutePref, on ? 1 : 0);
             PlayerPrefs.Save();
             MusicDirector.Instance?.Apply();
+        }
+
+        public static void SetUiSoundsMuted(bool on)
+        {
+            PlayerPrefs.SetInt(UiSoundsMutePref, on ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         public static void SetSfxMuted(bool on)
