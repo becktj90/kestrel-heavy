@@ -80,5 +80,21 @@ namespace Kestrel.Game.Tests
             string stage = File.ReadAllText(Path.Combine(root, "unity", "Assets", "Kestrel.Slice", "Runtime", "FlightStageShow.cs"));
             StringAssert.Contains("FlightStaging.CalloutStale(chipShownSec, call.WindowSec)", stage, "the chip ends on the wall clock too");
         }
+
+        [Test]
+        public void BullseyeLanding_CoachReadsTheSample_AndTheScoreReadsTheVerdict_NeitherFlies()
+        {
+            // Bullseye landing (fun review 2026-12): the burn panel's top line is LandingCoach's hint during the burn
+            // and LandingSkill's score after a planned touchdown. The stick is still Stick() -> LandingBurnDirector.
+            string src = Source();
+            StringAssert.Contains("LandingCoach.Hint(sample, craft", src);
+            StringAssert.Contains("LandingSkill.Score(landing.Verdict, craft)", src);
+            StringAssert.Contains("landing.ShowsLanding", src.Substring(src.IndexOf("bool SkillShowing", StringComparison.Ordinal)), "a lost booster never shows a score");
+            string coach = src.Substring(src.IndexOf("void Coach(", StringComparison.Ordinal));
+            coach = coach.Substring(0, coach.IndexOf("void ShowSkill(", StringComparison.Ordinal));
+            StringAssert.DoesNotContain("burnHeld", coach, "the coach never presses a button for the player");
+            StringAssert.DoesNotContain("tiltLeftHeld", coach);
+            StringAssert.DoesNotContain("tiltRightHeld", coach);
+        }
     }
 }

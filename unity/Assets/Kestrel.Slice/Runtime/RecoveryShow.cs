@@ -42,6 +42,9 @@ namespace Kestrel.Slice
         UnityEngine.Material hotMat, deckMat;
         Mesh cube;
         double downAge;
+        // Bullseye landing: body time the Landing phase opened (NaN before), for the coach's first-seconds tip.
+        double burnStartT = double.NaN;
+        LandingSkillResult skill;
         float units = 1f;
         bool armed, started, engineer, reduce, boomed, puffed;
         double pitchCmd = Math.PI / 2;
@@ -52,6 +55,7 @@ namespace Kestrel.Slice
         // lands exactly as on Auto-assist.
         VisualElement burnPanel;
         Label burnTitle, burnNumbers;
+        VisualElement burnRow;
         bool burnHeld, tiltLeftHeld, tiltRightHeld;
 
         public bool SteerCamera { get; private set; }
@@ -141,6 +145,8 @@ namespace Kestrel.Slice
             boomed = false;
             puffed = false;
             downAge = 0;
+            burnStartT = double.NaN;
+            skill = null;
             if (landing != null) landing.Release();
             if (staging != null) staging.SetRecoveryOwnsBooster(false);
             if (fins != null) fins.enabled = true;
@@ -345,6 +351,10 @@ namespace Kestrel.Slice
         public bool StickShownForCapture => stick != null && stick.style.display == DisplayStyle.Flex;
         public bool BurnPanelShownForCapture => burnPanel != null && burnPanel.style.display == DisplayStyle.Flex;
         public string BurnNumbersForCapture => burnNumbers != null ? burnNumbers.text : null;
+        /// <summary>Bullseye landing: the burn panel's top line (the coach hint during the burn, the skill line after touchdown).</summary>
+        public string BurnTitleForCapture => burnTitle != null ? burnTitle.text : null;
+        /// <summary>Bullseye landing: the touchdown skill score, once a planned landing is down. Null before or when lost.</summary>
+        public LandingSkillResult SkillForCapture => skill;
         public bool InsetShownForCapture => inset != null && inset.enabled;
         public bool DeckShownForCapture => deck != null && deck.gameObject.activeSelf;
         public BoosterFate FateForCapture => landing != null ? landing.Fate : BoosterFate.None;
@@ -524,7 +534,57 @@ namespace Kestrel.Slice
             // The engineer's free pitch/throttle row stands down during the burn: the burn panel
             // is the control then, Manual for Engineer, Assisted for everyone else.
             if (stick != null) stick.style.display = DevReadout() && !BurnActive(sample) && sample.Phase != RecoveryPhase.Down ? DisplayStyle.Flex : DisplayStyle.None;
-            if (burnPanel != null) burnPanel.style.display = BurnActive(sample) ? DisplayStyle.Flex : DisplayStyle.None;
+            bool showSkill = SkillShowing(sample);
+            if (burnPanel != null) burnPanel.style.display = BurnActive(sample) || showSkill ? DisplayStyle.Flex : DisplayStyle.None;
+            if (burnRow != null) burnRow.style.display = showSkill ? DisplayStyle.None : DisplayStyle.Flex;
+            if (BurnActive(sample)) Coach(sample);
+            else if (showSkill) ShowSkill();
+        }
+
+        /// <summary>Bullseye landing: how long the touchdown score holds the burn panel's slot after a planned landing.</summary>
+        public const float SkillShowSec = 6f;
+
+        bool SkillShowing(in RecoverySample sample)
+        {
+            if (sample.Phase != RecoveryPhase.Down || landing == null || !landing.ShowsLanding) return false;
+            if (skill == null && landing.Verdict != null) skill = LandingSkill.Score(landing.Verdict, craft);
+            return skill != null && skill.Landed && downAge < SkillShowSec;
+        }
+
+        /// <summary>Bullseye landing: the burn panel's top line is the coach (LandingCoach): the first-seconds tip, then
+        /// which way the moving deck is, or BURN for Engineer. It reads the sample only; the stick is still Stick().</summary>
+        void Coach(in RecoverySample sample)
+        {
+            if (burnTitle == null) return;
+            if (double.IsNaN(burnStartT)) burnStartT = sample.T;
+            var hint = LandingCoach.Hint(sample, craft, landing != null ? landing.SwellAmpM : 0,
+                engineer ? LandingBurnAssist.Manual : LandingBurnAssist.Assisted, sample.T - burnStartT);
+            SetPanelLine(burnTitle, hint.Cue == LandingCoachCue.None ? LandingBurnHud.Title : hint.Text);
+            burnTitle.style.color = hint.Urgent ? new Color(1f, 0.45f, 0.35f)
+                : hint.Cue == LandingCoachCue.OnTarget ? new Color(0.55f, 0.95f, 0.6f)
+                : new Color(0.95f, 0.85f, 0.55f);
+        }
+
+        /// <summary>Bullseye landing: after a planned landing the panel shows the touchdown score and its moments for
+        /// <see cref="SkillShowSec"/>. The grade and medal are still RecoveryScore's; this is the skill read of them.</summary>
+        void ShowSkill()
+        {
+            if (skill == null) return;
+            if (burnTitle != null)
+            {
+                SetPanelLine(burnTitle, skill.Line);
+                burnTitle.style.color = skill.Bullseye ? new Color(1f, 0.85f, 0.3f) : new Color(0.55f, 0.95f, 0.6f);
+            }
+            if (burnNumbers != null) SetPanelLine(burnNumbers, skill.Moments);
+        }
+
+        void SetPanelLine(Label line, string text)
+        {
+            line.text = text ?? "";
+            float u = units > 0.5f ? units : 1f;
+            var box = burnPanel != null ? burnPanel.parent : null;
+            float w = box != null && box.resolvedStyle.width > 0 ? box.resolvedStyle.width / u : 335f;
+            line.style.fontSize = LandingBurnHud.FontFor(line.text, w) * u;
         }
 
         void AimInset(bool on, in RecoverySample sample)
@@ -729,6 +789,7 @@ namespace Kestrel.Slice
                 }
                 else burnTitle = burnPanel.Q<Label>("recovery-burn-title");
                 burnNumbers = burnPanel.Q<Label>("recovery-burn-numbers");
+                burnRow = burnPanel.Q("recovery-burn-row");
             }
             PlaceChrome();
         }
