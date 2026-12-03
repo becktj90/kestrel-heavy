@@ -1177,7 +1177,7 @@ namespace Kestrel.Slice.DesignerV3.Stepper
             Word(button);
             // Secondary beside Launch: shares the row's spare width instead of taking a row of its own.
             button.style.flexGrow = 1;
-            button.style.flexBasis = Length.Percent(25);
+            button.style.flexBasis = StyleKeyword.Auto;
             // After Launch and the reason: the reason row stays first and the buttons wrap whole.
             row.Add(button);
         }

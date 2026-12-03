@@ -1007,7 +1007,7 @@ namespace Kestrel.Slice.DesignerV3
         static void Primary(Button b, bool fill)
         {
             b.style.flexGrow = 2;
-            b.style.flexBasis = Length.Percent(40);
+            b.style.flexBasis = StyleKeyword.Auto;   // content-sized, so a longer label is never squeezed under its words
             b.style.unityFontStyleAndWeight = FontStyle.Bold;
             if (!fill) return;
             b.style.backgroundColor = HangarUi.ChipOn;
