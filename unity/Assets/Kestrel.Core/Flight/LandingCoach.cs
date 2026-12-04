@@ -8,7 +8,6 @@
 // Manual (Engineer): the burn is the player's, so a hard fall outranks aim: BURN when the stopping
 // distance at full thrust is nearly used up, EASE OFF when hovering high.
 using System;
-using System.Globalization;
 using Kestrel.Core.Physics;
 
 namespace Kestrel.Core.Flight
@@ -52,6 +51,10 @@ namespace Kestrel.Core.Flight
         public const string Hold = "ON TARGET · HOLD STEADY";
         public const string BurnNow = "BURN NOW!";
         public const string EaseOff = "EASE OFF THE BURN";
+        // No metres on purpose: the aim folds in the look-ahead, so a number here would disagree with the
+        // TO DECK readout above it (the frame showed "DECK 9 m WEST" under "TO DECK 4 m").
+        public const string TiltWest = "◀ TILT WEST · STEER FOR THE DECK";
+        public const string TiltEast = "TILT EAST ▶ · STEER FOR THE DECK";
 
         /// <summary>How far ahead the coach looks: offset now plus drift, relative to the deck, over this
         /// many seconds. A short lead keeps the call steady while the autopilot and the swell both move.</summary>
@@ -93,11 +96,10 @@ namespace Kestrel.Core.Flight
                 return new LandingCoachHint(LandingCoachCue.Intro, assist == LandingBurnAssist.Manual ? IntroManual : IntroAssisted, false, aim);
             if (s.Alt < SteerFloorM || Math.Abs(aim) <= DeadbandM)
                 return new LandingCoachHint(LandingCoachCue.OnTarget, Hold, false, aim);
-            string m = Math.Abs(aim).ToString("0", CultureInfo.InvariantCulture);
             // Positive aim error: touching down east of the deck, so steer west (TILT ◀), and vice versa.
             return aim > 0
-                ? new LandingCoachHint(LandingCoachCue.TiltLeft, "◀ TILT · DECK " + m + " m WEST", false, aim)
-                : new LandingCoachHint(LandingCoachCue.TiltRight, "TILT ▶ · DECK " + m + " m EAST", false, aim);
+                ? new LandingCoachHint(LandingCoachCue.TiltLeft, TiltWest, false, aim)
+                : new LandingCoachHint(LandingCoachCue.TiltRight, TiltEast, false, aim);
         }
 
         /// <summary>Manual: the fastest sink the coach accepts at this height: the settle sink plus what

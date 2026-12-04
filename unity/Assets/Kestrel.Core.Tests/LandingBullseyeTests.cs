@@ -190,9 +190,10 @@ namespace Kestrel.Core.Tests
             // Calm sea: the deck sits on its charted centre. 10 m east and still: steer west.
             var west = LandingCoach.Hint(Burning(30, 2, 10, 0), Craft(), 0, LandingBurnAssist.Assisted, 5);
             Assert.AreEqual(LandingCoachCue.TiltLeft, west.Cue);
-            Assert.AreEqual("◀ TILT · DECK 10 m WEST", west.Text);
+            Assert.AreEqual(LandingCoach.TiltWest, west.Text);
             var east = LandingCoach.Hint(Burning(30, 2, -10, 0), Craft(), 0, LandingBurnAssist.Assisted, 5);
             Assert.AreEqual(LandingCoachCue.TiltRight, east.Cue);
+            Assert.AreEqual(LandingCoach.TiltEast, east.Text);
             Assert.AreEqual(LandingCoachCue.OnTarget, LandingCoach.Hint(Burning(30, 2, 1, 0), Craft(), 0, LandingBurnAssist.Assisted, 5).Cue);
             // 4 m east but drifting back west at 1 m/s: on target within the look-ahead.
             Assert.AreEqual(LandingCoachCue.OnTarget, LandingCoach.Hint(Burning(30, 2, 4, -1), Craft(), 0, LandingBurnAssist.Assisted, 5).Cue);
