@@ -2362,6 +2362,15 @@ namespace Kestrel.Slice
                 hVerdict.text = "LIFTOFF";
                 if (hPulse != null) hPulse.text = "Clear of the tower";
             }
+            // Flight moments (fun review 2026-12): Mach 1, max-Q (CLOSE CALL near the airframe limit) and the Kármán
+            // line take the banner the same way, after LIFTOFF and never over the coast climax, a loss or an alarm.
+            else if (flying && flight != null && !flight.Coasting && !flight.Lost && juice != null
+                && juice.Moment.Kind != Kestrel.Core.Feel.FlightMomentKind.None && juice.Call != "AIRFRAME"
+                && (pulse.Verdict == null || pulse.Verdict.IndexOf("lost", System.StringComparison.OrdinalIgnoreCase) < 0))
+            {
+                hVerdict.text = juice.Moment.Title;
+                if (hPulse != null) hPulse.text = juice.Moment.Detail;
+            }
             if (!flying && handoff != null && !handoff.Ascending)
             {
                 RefreshCountCard();

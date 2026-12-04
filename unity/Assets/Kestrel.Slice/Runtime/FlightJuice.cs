@@ -10,6 +10,7 @@ namespace Kestrel.Slice
         public const float BaseFov = 50f;
 
         readonly FlightPresenter presenter = new FlightPresenter(40);
+        readonly FlightMoments moments = new FlightMoments();
         DebrisView debris;
         Light glow;
         Material body;
@@ -21,6 +22,9 @@ namespace Kestrel.Slice
         public string Call => presenter.Call;
         public string Line => presenter.Line;
         public string Band => presenter.Band;
+        /// <summary>Flight moments (fun review 2026-12): the milestone on the webcast banner now (Mach 1, max-Q with its real
+        /// margin, the Kármán line); Kind None when nothing is showing. Presentation only.</summary>
+        public FlightMoment Moment => moments.Current;
 
         public void Arm(Transform world, Material shardSource)
         {
@@ -36,6 +40,7 @@ namespace Kestrel.Slice
         public void Reset()
         {
             presenter.Reset();
+            moments.Reset();
             Lead = Vector3.zero;
             Shake = Vector3.zero;
             Fov = BaseFov;
@@ -70,6 +75,10 @@ namespace Kestrel.Slice
                 Stage = flight.Sim.StageIdx,
             };
             presenter.Step(sample, dt, reduced);
+            // Max-Q's share is against the airframe's structural limit (the ascent director's vehicle), not the
+            // predicted peak the presenter's qLimPa carries, so CLOSE CALL means the rocket really came close.
+            var vehicle = flight.Decisions != null ? flight.Decisions.Vehicle : null;
+            moments.Step(sample, vehicle != null ? vehicle.QLimPa : 0, dt);
             Lead = new Vector3((float)presenter.LeadX, (float)presenter.LeadY, 0f);
             Shake = new Vector3((float)presenter.ShakeX, (float)presenter.ShakeY, 0f);
             Fov = BaseFov * Mathf.Clamp((float)presenter.FovScale, 0.9f, 1.15f);
