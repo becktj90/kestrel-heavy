@@ -301,7 +301,7 @@ jobs:
                   'attributes': {'locale': 'en-US', 'whatsNew': notes},
                   'relationships': {'build': {'data': {'type': 'builds', 'id': build['id']}}}}})
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              summary.write('Kestrel Heavy 2.0.0 (' + os.environ['BUILD_NUMBER'] + ') processed successfully and assigned to ' + str(len(internal)) + ' existing internal TestFlight group(s).\n')
+              summary.write('Kestrel Heavy 2.1.0 (' + os.environ['BUILD_NUMBER'] + ') processed successfully and assigned to ' + str(len(internal)) + ' existing internal TestFlight group(s).\n')
           PYTHON
       - name: Remove preflight API key
         if: always()
@@ -336,8 +336,8 @@ jobs:
           requested="$BUILD_NUMBER"
           [[ "$requested" =~ ^[0-9]+$ ]] || { echo "build_number must be an integer"; exit 1; }
           (( requested >= 100 )) || { echo "build_number must be >= 100"; exit 1; }
-          latest=$(git ls-remote --tags origin 'export/2.0.0-*' \
-            | sed 's#.*/export/2.0.0-##' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          latest=$(git ls-remote --tags origin 'export/*' \
+            | sed 's#.*/export/[^/]*-##' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
           chosen="$requested"
           if [[ -n "$latest" ]] && (( chosen <= latest )); then
             chosen=$((latest + 1))
