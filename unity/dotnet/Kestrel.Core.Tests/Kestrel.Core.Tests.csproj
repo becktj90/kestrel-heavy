@@ -16,6 +16,11 @@
     <Compile Include="../../Assets/Kestrel.Game/Audio/Runtime/NarrationSchedule.cs" Link="NarrationSchedule.cs" />
     <Compile Include="../../Assets/Kestrel.Game/Audio/Runtime/NarrationCatalog.cs" Link="NarrationCatalog.cs" />
     <Compile Include="../../Assets/Kestrel.Game/Audio/Tests/NarrationPriorityTests.cs" Link="NarrationPriorityTests.cs" />
+    <!-- Interface cues: pure synth, catalog and mixer math, and the test file Unity runs. -->
+    <Compile Include="../../Assets/Kestrel.Game/Audio/Runtime/UiCueSynth.cs" Link="UiCueSynth.cs" />
+    <Compile Include="../../Assets/Kestrel.Game/Audio/Runtime/SfxCatalog.cs" Link="SfxCatalog.cs" />
+    <Compile Include="../../Assets/Kestrel.Game/Audio/Runtime/MixerLevels.cs" Link="MixerLevels.cs" />
+    <Compile Include="../../Assets/Kestrel.Game/Audio/Tests/UiCueSynthTests.cs" Link="UiCueSynthTests.cs" />
     <Compile Include="ReportFixture.cs" />
     <Compile Include="PostFlightCardTests.cs" />
     <Compile Include="../../Assets/Kestrel.UiChecks/UiClipRules.cs" Link="UiClipRules.cs" />

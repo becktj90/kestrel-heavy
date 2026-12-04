@@ -11,6 +11,16 @@ namespace Kestrel.Game.Audio
         /// <summary>sfx and engine while a narration line is playing (DUCK.sfxDuck).</summary>
         public const float VoiceDuck = 0.8f;
 
+        /// <summary>Interface cues sit under a narration line: they play at this share of their level while a voice is speaking.</summary>
+        public const float UiCueUnderVoice = 0.6f;
+
+        /// <summary>Gain for an interface cue. <paramref name="duck"/> is 1 normally and below 1 while narration plays.</summary>
+        public static float UiCue(float specVolume, float duck)
+        {
+            float g = specVolume * Bus(false, Sfx, duck);
+            return duck < 1f ? g * UiCueUnderVoice : g;
+        }
+
         public static float Bus(bool muted, float bus, float duck)
         {
             if (muted) return 0f;

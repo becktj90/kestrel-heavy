@@ -1498,6 +1498,7 @@ namespace Kestrel.Game.Shell
 
             var music = SettingButton(UiIds.SettingsMusic, "Music");
             var sound = SettingButton(UiIds.SettingsSound, "Sound");
+            var uiSounds = SettingButton(UiIds.SettingsUiSounds, "Button sounds");
             var voice = SettingButton(UiIds.SettingsVoice, "Voice");
             var subtitles = SettingButton(UiIds.SettingsSubtitles, "Subtitles");
             var sandbox = SettingButton(UiIds.SettingsSandbox, "Sandbox");
@@ -1519,6 +1520,10 @@ namespace Kestrel.Game.Shell
             {
                 PaintToggle(music, "Music", AudioPrefs.MusicMuted);
                 PaintToggle(sound, "Sound", AudioPrefs.SfxMuted);
+                PaintToggle(uiSounds, "Button sounds", AudioPrefs.UiSoundsMuted);
+                uiSounds.tooltip = AudioPrefs.UiSoundsMuted
+                    ? "Button sounds are off. Flight sounds still play."
+                    : "Button sounds are on. Taps and the build panel's fix sounds.";
                 PaintToggle(voice, "Voice", AudioPrefs.NarrationMuted);
                 PaintCommentary();
                 AudioBar.Sync(full);
@@ -1582,6 +1587,7 @@ namespace Kestrel.Game.Shell
 
             music.clicked += () => { AudioPrefs.SetMusicMuted(!AudioPrefs.MusicMuted); PaintMix(); };
             sound.clicked += () => { AudioPrefs.SetSfxMuted(!AudioPrefs.SfxMuted); PaintMix(); };
+            uiSounds.clicked += () => { AudioPrefs.SetUiSoundsMuted(!AudioPrefs.UiSoundsMuted); PaintMix(); };
             voice.clicked += () => { AudioPrefs.SetNarrationMuted(!AudioPrefs.NarrationMuted); PaintMix(); };
             // Full, then Calls only, then Off. AudioPrefs keeps the old voice mute in step, so Voice repaints too.
             commentary.clicked += () => { AudioPrefs.SetCommentary(Kestrel.Core.Flight.Narration.Commentary.Next(AudioPrefs.CommentaryMode)); PaintMix(); };
@@ -1648,6 +1654,7 @@ namespace Kestrel.Game.Shell
 
             list.Add(music);
             list.Add(sound);
+            list.Add(uiSounds);
             list.Add(voice);
             list.Add(commentary);
             list.Add(SettingNote("settings-commentary-note", Kestrel.Core.Features.ExperienceSettings.CommentaryNote));
