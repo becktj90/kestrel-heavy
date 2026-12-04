@@ -15,7 +15,7 @@ SOURCE_SHA="${3:-}"
 SOURCE_LABEL="${4:-main}"
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BRANCH="xcode-export"
-VERSION="2.0.0"
+VERSION="2.1.0"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/kh-xcode-publish.XXXXXX")"
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
@@ -93,10 +93,10 @@ PY
   fi
 fi
 
-LATEST_TAG=$(git -C "$REPO_ROOT" ls-remote --tags origin 'export/2.0.0-*' 2>/dev/null \
-  | sed 's#.*/export/2.0.0-##' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+LATEST_TAG=$(git -C "$REPO_ROOT" ls-remote --tags origin 'export/*' 2>/dev/null \
+  | sed 's#.*/export/[^/]*-##' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
 if [[ -n "${LATEST_TAG:-}" ]] && (( BUILD_NUMBER <= LATEST_TAG )); then
-  echo "error: build $BUILD_NUMBER is not greater than latest export/2.0.0-$LATEST_TAG" >&2
+  echo "error: build $BUILD_NUMBER is not greater than latest export tag build $LATEST_TAG" >&2
   exit 1
 fi
 
