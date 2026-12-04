@@ -69,6 +69,16 @@ namespace Kestrel.Core.Flight
         /// Manual). False on Auto-assist and for a burn the player never touched. Only the score's
         /// landing bonus reads it; the grade never does.</summary>
         public bool PlayerFlown;
+        /// <summary>Seconds of the landing burn the player was flying it: input on the step, or within
+        /// <see cref="LandingSkill.EngagedWindowSec"/> of the last input (a pilot who lets go to hold steady
+        /// is still flying). Zero on Auto-assist and for a burn the player never touched.</summary>
+        public double HandFlownSec;
+        /// <summary>Seconds the landing burn (the Landing phase) lasted.</summary>
+        public double BurnSec;
+        /// <summary>Fun review 2026-12 (Trevor 2026-12-03, "make the x2 bonus need real skill"): the burn earned
+        /// the score's hand-flown landing bonus (<see cref="LandingSkill.EarnsFlownBonus"/>): a real share of
+        /// it hand-flown and a decent touchdown. One tap is no longer enough. The grade never reads it.</summary>
+        public bool FlownBonus;
         public string Cause, GradeName, Medal;
         public double Sink, TiltDeg, MissM, T, PropLeft;
         public FailureEvent Failure;

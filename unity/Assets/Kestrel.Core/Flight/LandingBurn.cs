@@ -115,21 +115,35 @@ namespace Kestrel.Core.Flight
                 };
             }
             var auto = RecoveryGuidance.Command(body, craft, RecoveryStick.Assisted);
-            double autoTilt = RecoveryFrames.Wrap(auto.Pitch - Math.PI / 2);
+            double thr = auto.Throttle > thrIn ? auto.Throttle : thrIn;
+            return new RecoveryStick
+            {
+                Auto = false,
+                PitchRad = BiasedPitch(auto.Pitch, tiltIn, tiltMax),
+                Throttle = thr,
+                PlayerInput = input.HasInput,
+            };
+        }
+
+        /// <summary>The autopilot's landing attitude with the player's tilt bias on it (Assisted's steering law, and the
+        /// throttle-limited Manual burn's: ManualLandingBurn). <paramref name="tilt01"/> +1 moves the touchdown east.</summary>
+        public static double AssistedPitch(in RecoveryBody body, in RecoveryCraft craft, double tilt01)
+        {
+            RecoveryFrames.Axes(body.X, body.Y, out _, out double alt, out _, out _, out _, out _, out _);
+            var auto = RecoveryGuidance.Command(body, craft, RecoveryStick.Assisted);
+            return BiasedPitch(auto.Pitch, Clamp01(tilt01), RecoveryGuidance.LandingTiltMax(alt));
+        }
+
+        static double BiasedPitch(double autoPitch, double tiltIn, double tiltMax)
+        {
+            double autoTilt = RecoveryFrames.Wrap(autoPitch - Math.PI / 2);
             // Tilt01 is the player's steer: +1 moves the touchdown east (further downrange), −1 west.
             // The autopilot's tilt is the opposite sign (a positive auto tilt thrusts west to kill east
             // drift), so the player's bias subtracts from it.
             double tilt = autoTilt - tiltIn * TiltAuthorityShare * tiltMax;
             if (tilt > tiltMax) tilt = tiltMax;
             else if (tilt < -tiltMax) tilt = -tiltMax;
-            double thr = auto.Throttle > thrIn ? auto.Throttle : thrIn;
-            return new RecoveryStick
-            {
-                Auto = false,
-                PitchRad = Math.PI / 2 + tilt,
-                Throttle = thr,
-                PlayerInput = input.HasInput,
-            };
+            return Math.PI / 2 + tilt;
         }
 
         /// <summary>The burn's live numbers from the sample, against the deck where the swell has moved it.</summary>

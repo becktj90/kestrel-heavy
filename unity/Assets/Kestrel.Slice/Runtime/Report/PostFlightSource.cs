@@ -80,8 +80,10 @@ namespace Kestrel.Slice
             {
                 Failure = ev,
                 LandingGrade = landingGrade,
-                // #79: the flown burn's player input reaches the score's landing-bonus multiplier.
-                PlayerFlownBurn = rec != null && rec.PlayerFlown,
+                // #79: the flown burn reaches the score's landing-bonus multiplier. Fun review 2026-12: only a
+                // burn that earned it (LandingSkill.EarnsFlownBonus: a real share hand-flown, a decent
+                // touchdown), not any input at all.
+                PlayerFlownBurn = rec != null && rec.FlownBonus,
                 Seed = mission != null ? mission.Seed : 0,
                 DesignId = design != null ? design.name : null,
                 RedundantAvionics = design != null && EventModel.Tier(design.avionicsTier) == "redundant",

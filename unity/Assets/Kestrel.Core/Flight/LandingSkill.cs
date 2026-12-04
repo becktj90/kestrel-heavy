@@ -42,6 +42,21 @@ namespace Kestrel.Core.Flight
 
         public const int AccuracyMax = 50, SoftnessMax = 30, UprightMax = 20;
 
+        // ---- the hand-flown bonus (Trevor 2026-12-03: "Yes, make the x2 bonus need real skill") ----
+        // #79 paid MissionScore's hand-flown landing multiplier (x2 Perfect, x1.5 Good) for any input during
+        // the burn, so one tap of TILT earned it. Now it takes both a real share of the burn hand-flown and
+        // a decent touchdown. The grade and medal never read this; only the score's landing bonus does.
+
+        /// <summary>A step counts as hand-flown up to this long after the last input: letting go to hold
+        /// steady on target is still flying, one tap is still only about a second.</summary>
+        public const double EngagedWindowSec = 1.0;
+        /// <summary>The bonus needs at least this share of the burn hand-flown...</summary>
+        public const double MinFlownShare = 0.30;
+        /// <summary>...and at least this many seconds of it, so a burn of a few seconds is not won by one tap.</summary>
+        public const double MinFlownSec = 2.0;
+        /// <summary>...and a touchdown score of at least this (out of 100): GOOD LANDING is 60, GREAT 85.</summary>
+        public const int MinBonusPoints = 70;
+
         public static LandingSkillResult Score(RecoveryVerdict v, in RecoveryCraft craft)
         {
             var r = new LandingSkillResult();
@@ -58,7 +73,8 @@ namespace Kestrel.Core.Flight
             r.Points = r.Accuracy + r.Softness + r.Upright;
             r.Bullseye = miss <= BullseyeM;
             r.Feather = v.Sink <= FeatherMps;
-            r.ByHand = v.PlayerFlown;
+            // BY HAND is the bonus itself now, so the moment and the score agree.
+            r.ByHand = v.FlownBonus;
             double burnProp = BurnStartProp(v);
             r.Clutch = burnProp > 0 && v.PropLeft >= 0 && v.PropLeft < ClutchShare * burnProp;
             if (r.Bullseye && r.Points >= 95) r.Headline = "BULLSEYE!";
@@ -72,6 +88,25 @@ namespace Kestrel.Core.Flight
             if (r.ByHand) Add(sb, "BY HAND");
             r.Moments = sb.ToString();
             return r;
+        }
+
+        /// <summary>The hand-flown share of the burn (0..1). 0 when the burn length is unknown.</summary>
+        public static double FlownShare(RecoveryVerdict v)
+        {
+            if (v == null || !(v.BurnSec > 0) || !(v.HandFlownSec > 0)) return 0;
+            double share = v.HandFlownSec / v.BurnSec;
+            return share > 1 ? 1 : share;
+        }
+
+        /// <summary>Whether the burn earns MissionScore's hand-flown landing bonus: player input
+        /// (<see cref="RecoveryVerdict.PlayerFlown"/>), at least <see cref="MinFlownShare"/> and <see cref="MinFlownSec"/>
+        /// of the burn hand-flown, and a landed touchdown scoring at least <see cref="MinBonusPoints"/>.</summary>
+        public static bool EarnsFlownBonus(RecoveryVerdict v, in RecoveryCraft craft)
+        {
+            if (v == null || !v.PlayerFlown) return false;
+            if (v.HandFlownSec + 1e-9 < MinFlownSec || FlownShare(v) + 1e-9 < MinFlownShare) return false;
+            var r = Score(v, craft);
+            return r.Landed && r.Points >= MinBonusPoints;
         }
 
         /// <summary>Full points at or below <paramref name="full"/>, none at or past <paramref name="zero"/>, linear between.</summary>
