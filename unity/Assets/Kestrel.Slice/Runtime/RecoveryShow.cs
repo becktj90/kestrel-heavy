@@ -45,6 +45,8 @@ namespace Kestrel.Slice
         // Bullseye landing: body time the Landing phase opened (NaN before), for the coach's first-seconds tip.
         double burnStartT = double.NaN;
         LandingSkillResult skill;
+        // Fun review 2026-12: Engineer's throttle-limited landing burn (the autopilot brakes, then hands over).
+        readonly ManualLandingBurn manualBurn = new ManualLandingBurn();
         float units = 1f;
         bool armed, started, engineer, reduce, boomed, puffed;
         double pitchCmd = Math.PI / 2;
@@ -147,6 +149,7 @@ namespace Kestrel.Slice
             downAge = 0;
             burnStartT = double.NaN;
             skill = null;
+            manualBurn.Reset();
             if (landing != null) landing.Release();
             if (staging != null) staging.SetRecoveryOwnsBooster(false);
             if (fins != null) fins.enabled = true;
@@ -327,8 +330,9 @@ namespace Kestrel.Slice
             {
                 double tilt = (tiltRightHeld ? 1 : 0) - (tiltLeftHeld ? 1 : 0);
                 var input = new LandingBurnInput { Throttle01 = burnHeld ? 1 : 0, Tilt01 = tilt };
-                return LandingBurnDirector.Stick(landing.Body, landing.Craft, input,
-                    engineer ? LandingBurnAssist.Manual : LandingBurnAssist.Assisted);
+                // Engineer: the autopilot brakes the fall, then the throttle-limited burn is the player's (ManualLandingBurn).
+                if (engineer) return manualBurn.Stick(landing.Body, landing.Craft, input);
+                return LandingBurnDirector.Stick(landing.Body, landing.Craft, input, LandingBurnAssist.Assisted);
             }
             // The free pitch/throttle stick is a developer tool (DevControls), and only for a landing the flight shows.
             if (!devControls || landing == null || !landing.ShowsLanding) return RecoveryStick.Assisted;
@@ -521,7 +525,7 @@ namespace Kestrel.Slice
                         float u = units > 0.5f ? units : 1f;
                         var box = burnPanel != null ? burnPanel.parent : null;
                         float w = box != null && box.resolvedStyle.width > 0 ? box.resolvedStyle.width / u : 335f;
-                        burnNumbers.style.fontSize = LandingBurnHud.FontFor(line, w) * u;
+                        burnNumbers.style.fontSize = LandingBurnHud.FontFor(line, w - 2f * LandingCoachPalette.PlatePadXPt) * u;
                     }
                 }
                 else if (dev)
@@ -558,11 +562,10 @@ namespace Kestrel.Slice
             if (burnTitle == null) return;
             if (double.IsNaN(burnStartT)) burnStartT = sample.T;
             var hint = LandingCoach.Hint(sample, craft, landing != null ? landing.SwellAmpM : 0,
-                engineer ? LandingBurnAssist.Manual : LandingBurnAssist.Assisted, sample.T - burnStartT);
+                engineer ? LandingBurnAssist.Manual : LandingBurnAssist.Assisted, sample.T - burnStartT,
+                engineer ? manualBurn : null);
             SetPanelLine(burnTitle, hint.Cue == LandingCoachCue.None ? LandingBurnHud.Title : hint.Text);
-            burnTitle.style.color = hint.Urgent ? new Color(1f, 0.45f, 0.35f)
-                : hint.Cue == LandingCoachCue.OnTarget ? new Color(0.55f, 0.95f, 0.6f)
-                : new Color(0.95f, 0.85f, 0.55f);
+            burnTitle.style.color = Ui(LandingCoachPalette.For(hint));
         }
 
         /// <summary>Bullseye landing: after a planned landing the panel shows the touchdown score and its moments for
@@ -573,9 +576,25 @@ namespace Kestrel.Slice
             if (burnTitle != null)
             {
                 SetPanelLine(burnTitle, skill.Line);
-                burnTitle.style.color = skill.Bullseye ? new Color(1f, 0.85f, 0.3f) : new Color(0.55f, 0.95f, 0.6f);
+                burnTitle.style.color = Ui(skill.Bullseye ? LandingCoachPalette.Bullseye : LandingCoachPalette.Good);
             }
             if (burnNumbers != null) SetPanelLine(burnNumbers, skill.Moments);
+        }
+
+        static Color Ui(CountdownStack.Rgba c) => new Color(c.R, c.G, c.B, c.A);
+
+        /// <summary>Contrast pass (fun review 2026-12): each burn-panel line rides an ink plate, so it reads on the pale sky.</summary>
+        static void Plate(Label line, float u)
+        {
+            line.style.backgroundColor = Ui(LandingCoachPalette.Plate);
+            float r = LandingCoachPalette.PlateRadiusPt * u;
+            line.style.borderTopLeftRadius = r;
+            line.style.borderTopRightRadius = r;
+            line.style.borderBottomLeftRadius = r;
+            line.style.borderBottomRightRadius = r;
+            line.style.paddingLeft = LandingCoachPalette.PlatePadXPt * u;
+            line.style.paddingRight = LandingCoachPalette.PlatePadXPt * u;
+            line.style.alignSelf = Align.Center;
         }
 
         void SetPanelLine(Label line, string text)
@@ -584,7 +603,7 @@ namespace Kestrel.Slice
             float u = units > 0.5f ? units : 1f;
             var box = burnPanel != null ? burnPanel.parent : null;
             float w = box != null && box.resolvedStyle.width > 0 ? box.resolvedStyle.width / u : 335f;
-            line.style.fontSize = LandingBurnHud.FontFor(line.text, w) * u;
+            line.style.fontSize = LandingBurnHud.FontFor(line.text, w - 2f * LandingCoachPalette.PlatePadXPt) * u;
         }
 
         void AimInset(bool on, in RecoverySample sample)
@@ -771,13 +790,13 @@ namespace Kestrel.Slice
                     burnTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
                     burnTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
                     burnTitle.style.whiteSpace = WhiteSpace.Normal;
-                    burnTitle.style.color = new Color(0.95f, 0.85f, 0.55f);
+                    burnTitle.style.color = Ui(LandingCoachPalette.Call);
                     burnPanel.Add(burnTitle);
                     // Playthrough 2026-11-11: the SINK / OFF / TILT instruments ride in the panel, not over the ladder.
                     var burnLine = new Label { name = "recovery-burn-numbers", pickingMode = PickingMode.Ignore };
                     burnLine.style.unityTextAlign = TextAnchor.MiddleCenter;
                     burnLine.style.whiteSpace = WhiteSpace.Normal;
-                    burnLine.style.color = new Color(0.85f, 0.92f, 0.96f);
+                    burnLine.style.color = Ui(LandingCoachPalette.Numbers);
                     burnPanel.Add(burnLine);
                     var row = new VisualElement { name = "recovery-burn-row" };
                     row.style.flexDirection = FlexDirection.Row;
@@ -862,6 +881,7 @@ namespace Kestrel.Slice
                 line.style.marginBottom = LandingBurnHud.RowGapPt * u;
                 line.style.paddingTop = 0;
                 line.style.paddingBottom = 0;
+                Plate(line, u);
             }
         }
 

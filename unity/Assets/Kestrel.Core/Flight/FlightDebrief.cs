@@ -39,8 +39,9 @@ namespace Kestrel.Core.Flight
         public double BudgetKc;
         public bool LandingRequired;
         public string LandingGrade;
-        /// <summary>#79: the player flew the landing burn (BoosterLanding.PlayerFlown). Only the score's
-        /// landing bonus reads it; the grade, medal and stars never do.</summary>
+        /// <summary>#79: the player flew the landing burn well enough to earn the hand-flown bonus
+        /// (RecoveryVerdict.FlownBonus, LandingSkill.EarnsFlownBonus). Only the score's landing bonus
+        /// reads it; the grade, medal and stars never do.</summary>
         public bool PlayerFlownBurn;
         public double PeakG;
         public double GLimit;

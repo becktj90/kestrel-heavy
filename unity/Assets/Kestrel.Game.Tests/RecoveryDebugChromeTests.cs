@@ -96,5 +96,22 @@ namespace Kestrel.Game.Tests
             StringAssert.DoesNotContain("tiltLeftHeld", coach);
             StringAssert.DoesNotContain("tiltRightHeld", coach);
         }
+
+        [Test]
+        public void ManualLanding_EngineerFliesTheThrottleLimitedBurn_AndTheBonusNeedsSkill()
+        {
+            // Fun review 2026-12 (Trevor 2026-12-03): Engineer's burn is ManualLandingBurn (the autopilot brakes,
+            // then a throttle range of T/W 0.8 to 2.0), and the score's hand-flown bonus reads FlownBonus, not any input.
+            string src = Source();
+            string stick = src.Substring(src.IndexOf("RecoveryStick Stick()", StringComparison.Ordinal));
+            stick = stick.Substring(0, stick.IndexOf("// The free pitch/throttle stick", StringComparison.Ordinal));
+            StringAssert.Contains("manualBurn.Stick(landing.Body, landing.Craft, input)", stick);
+            StringAssert.DoesNotContain("LandingBurnAssist.Manual", stick, "Engineer no longer gets the raw full-thrust stick");
+            StringAssert.Contains("manualBurn.Reset()", src, "a new flight starts braking again");
+            string root = Catalog.FindRepoRoot(Directory.GetCurrentDirectory());
+            string report = File.ReadAllText(Path.Combine(root, "unity", "Assets", "Kestrel.Slice", "Runtime", "Report", "PostFlightSource.cs"));
+            StringAssert.Contains("PlayerFlownBurn = rec != null && rec.FlownBonus", report);
+            StringAssert.DoesNotContain("rec.PlayerFlown", report, "one tap no longer pays the multiplier");
+        }
     }
 }

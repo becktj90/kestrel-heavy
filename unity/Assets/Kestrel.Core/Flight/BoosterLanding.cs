@@ -41,6 +41,7 @@ namespace Kestrel.Core.Flight
         double swellAmpM = LandingBurnDirector.DefaultSwellAmpM;
         /// <summary>#79: the player gave throttle or tilt input while the Landing phase was flying.</summary>
         bool playerFlown;
+        double handFlownSec, burnSec, lastInputT = double.NaN;
         /// <summary>True once Conclude has begun settling from a pre-Landing phase. Budgeted calls must keep
         /// going through Landing to Down (the old one-shot Settle did); #79 only blocks when Landing was
         /// already open before Conclude started.</summary>
@@ -304,6 +305,7 @@ namespace Kestrel.Core.Flight
                     // the burn player-flown. Auto-assist and expendable attempts never set it.
                     if (Fate == BoosterFate.Planned && body.Phase == RecoveryPhase.Landing && stick.PlayerInput)
                         playerFlown = true;
+                    CountBurn(before, stick, step);
                     if (body.Phase != before)
                     {
                         Remember();
@@ -323,6 +325,9 @@ namespace Kestrel.Core.Flight
                 var verdict = RecoveryScore.Judge(sample, craft, TrimMarks());
                 verdict.Attempted = true;
                 verdict.PlayerFlown = playerFlown;
+                verdict.HandFlownSec = handFlownSec;
+                verdict.BurnSec = burnSec;
+                verdict.FlownBonus = Fate == BoosterFate.Planned && LandingSkill.EarnsFlownBonus(verdict, craft);
                 if (Expendable)
                 {
                     verdict.Expendable = true;
@@ -354,6 +359,18 @@ namespace Kestrel.Core.Flight
         /// <summary>Upper bound on the fixed recovery steps one <see cref="Settle"/> may run (MaxTime at NearDt, twice over).</summary>
         public const int SettleSteps = (int)(2 * RecoverySim.MaxTime / RecoverySim.NearDt) + 1000;
 
+        /// <summary>Fun review 2026-12: the burn's length and how much of it the player flew, for the hand-flown
+        /// bonus (LandingSkill.EarnsFlownBonus). A step of the Landing phase counts as flown when it carried input
+        /// or came within LandingSkill.EngagedWindowSec of the last input. Reads the stick only; flies nothing.</summary>
+        void CountBurn(RecoveryPhase before, in RecoveryStick stick, double step)
+        {
+            if (Fate != BoosterFate.Planned || before != RecoveryPhase.Landing) return;
+            burnSec += step;
+            if (stick.PlayerInput) lastInputT = body.T;
+            if (!double.IsNaN(lastInputT) && body.T - lastInputT <= LandingSkill.EngagedWindowSec + 1e-9)
+                handFlownSec += step;
+        }
+
         /// <summary>
         /// Fly the rest of the landing now, at the same fixed recovery steps <see cref="Step"/> takes (the step size
         /// depends only on the booster's altitude, never on how presented time was sliced), and publish the verdict.
@@ -379,6 +396,7 @@ namespace Kestrel.Core.Flight
                 RecoverySim.Step(ref body, craft, stick, step);
                 if (Fate == BoosterFate.Planned && body.Phase == RecoveryPhase.Landing && stick.PlayerInput)
                     playerFlown = true;
+                CountBurn(before, stick, step);
                 if (body.Phase != before)
                 {
                     Remember();

@@ -12,7 +12,9 @@ using Kestrel.Core.Physics;
 
 namespace Kestrel.Core.Flight
 {
-    public enum LandingCoachCue { None, Intro, TiltLeft, TiltRight, OnTarget, Burn, EaseOff }
+    /// <summary>Braking (Manual): the autopilot is still slowing the fall; the burn is handed over once the
+    /// throttle-limited engine can stop it (ManualLandingBurn).</summary>
+    public enum LandingCoachCue { None, Intro, TiltLeft, TiltRight, OnTarget, Burn, EaseOff, Braking }
 
     public readonly struct LandingCoachHint
     {
@@ -46,11 +48,16 @@ namespace Kestrel.Core.Flight
         /// <summary>Manual: EASE OFF when sinking slower than this above <see cref="EaseOffAboveM"/> (hovering burns the reserve).</summary>
         public const double EaseOffSinkMps = 0.5, EaseOffAboveM = 10;
 
+        /// <summary>Manual: EASE OFF once the sink is this far under the BURN line (m/s): a band, so the calls do not
+        /// flicker, a little wider high up where the line is faster.</summary>
+        public static double EaseOffBand(double target) => 0.5 + 0.4 * (target > 0 ? target : 0);
+
         public const string IntroAssisted = "AUTOPILOT HAS IT · TILT FOR A BULLSEYE";
         public const string IntroManual = "YOUR BURN · HOLD TO SLOW, TILT TO AIM";
         public const string Hold = "ON TARGET · HOLD STEADY";
         public const string BurnNow = "BURN NOW!";
         public const string EaseOff = "EASE OFF THE BURN";
+        public const string Braking = "AUTOPILOT BRAKING · YOUR BURN IS NEXT";
         // No metres on purpose: the aim folds in the look-ahead, so a number here would disagree with the
         // TO DECK readout above it (the frame showed "DECK 9 m WEST" under "TO DECK 4 m").
         public const string TiltWest = "◀ TILT WEST · STEER FOR THE DECK";
@@ -79,6 +86,17 @@ namespace Kestrel.Core.Flight
 
         /// <summary>The coach line for this frame of the burn. <paramref name="burnAge"/> is seconds since the
         /// Landing phase began. None outside the Landing phase.</summary>
+        /// <summary>The coach line for the throttle-limited Manual burn (<see cref="ManualLandingBurn"/>): BRAKING while
+        /// the autopilot slows the fall, then the Manual calls, with the tip timed from the hand-over. Assisted and
+        /// Auto ignore <paramref name="manual"/>.</summary>
+        public static LandingCoachHint Hint(in RecoverySample s, in RecoveryCraft craft, double swellAmpM, LandingBurnAssist assist, double burnAge, ManualLandingBurn manual)
+        {
+            if (manual == null || assist != LandingBurnAssist.Manual) return Hint(s, craft, swellAmpM, assist, burnAge);
+            if (s.Phase != RecoveryPhase.Landing) return new LandingCoachHint(LandingCoachCue.None, "", false, 0);
+            if (!manual.HandedOver) return new LandingCoachHint(LandingCoachCue.Braking, Braking, false, AimError(s, swellAmpM));
+            return Hint(s, craft, swellAmpM, assist, s.T - manual.HandoverT);
+        }
+
         public static LandingCoachHint Hint(in RecoverySample s, in RecoveryCraft craft, double swellAmpM, LandingBurnAssist assist, double burnAge)
         {
             if (s.Phase != RecoveryPhase.Landing || assist == LandingBurnAssist.Auto)
@@ -87,9 +105,13 @@ namespace Kestrel.Core.Flight
             // A hard fall outranks everything, the tip included: in Manual nothing else will slow it.
             if (assist == LandingBurnAssist.Manual)
             {
-                if (s.Sink > SinkTarget(s, craft))
+                double target = SinkTarget(s, craft);
+                if (s.Sink > target)
                     return new LandingCoachHint(LandingCoachCue.Burn, BurnNow, true, aim);
-                if (s.Sink < EaseOffSinkMps && s.Alt > EaseOffAboveM)
+                // Two-sided: well under the target is EASE OFF, so a pilot can hold until told to let go.
+                // In the settle zone the only EASE OFF is a climb: the last metres are a held, gentle settle.
+                bool ease = s.Alt > SettleAltM ? s.Sink < target - EaseOffBand(target) : s.Radial > 0.2;
+                if (ease || (s.Sink < EaseOffSinkMps && s.Alt > EaseOffAboveM))
                     return new LandingCoachHint(LandingCoachCue.EaseOff, EaseOff, false, aim);
             }
             if (burnAge >= 0 && burnAge < IntroSec)
@@ -103,17 +125,10 @@ namespace Kestrel.Core.Flight
         }
 
         /// <summary>Manual: the fastest sink the coach accepts at this height: the settle sink plus what
-        /// <see cref="BurnShare"/> of full thrust can take off over the height left above <see cref="SettleAltM"/>.</summary>
+        /// <see cref="BurnShare"/> of the throttle-limited engine (<see cref="ManualLandingBurn.StoppableSink"/>: a full
+        /// hold at <see cref="ManualLandingBurn.TwLimit"/> for each height) can take off over the height left above <see cref="SettleAltM"/>.</summary>
         public static double SinkTarget(in RecoverySample s, in RecoveryCraft craft)
-        {
-            double mass = s.Mass > 1 ? s.Mass : (craft.DryKg > 1 ? craft.DryKg : 1);
-            double thrust = craft.ThrustSlN > 0 ? craft.ThrustSlN : craft.ThrustVacN;
-            double aNet = thrust / mass - Atmosphere.G0;
-            if (!(aNet > 0.1)) return SettleSinkMps;
-            double alt = s.Alt - SettleAltM;
-            if (alt < 0) alt = 0;
-            return Math.Sqrt(SettleSinkMps * SettleSinkMps + 2 * aNet * BurnShare * alt);
-        }
+            => ManualLandingBurn.StoppableSink(s.Alt, s.Mass, craft, BurnShare);
 
         /// <summary>Height needed to stop the current sink at full sea-level thrust, straight up (m). Infinite when thrust cannot beat gravity.</summary>
         public static double StoppingDistance(in RecoverySample s, in RecoveryCraft craft)
@@ -125,5 +140,32 @@ namespace Kestrel.Core.Flight
             double sink = s.Sink > 0 ? s.Sink : 0;
             return sink * sink / (2 * aNet);
         }
+    }
+}
+
+namespace Kestrel.Core.Flight
+{
+    /// <summary>Fun review 2026-12 (Trevor 2026-12-03, "brighten the coach text's contrast"): the burn panel's two
+    /// lines sat bare on the sky, so pale gold on the pale day sky read at about 1.3:1. Now each line rides an ink
+    /// plate (the Following chip's dusk Ink, CountdownStack.FollowingPlate, a little lighter) and every colour
+    /// clears 4.5:1 (WCAG AA) over every backdrop CountdownStack.WorstContrast checks.</summary>
+    public static class LandingCoachPalette
+    {
+        public static readonly CountdownStack.Rgba Plate = CountdownStack.Rgba.Bytes(13, 20, 40, 0.84f);
+        /// <summary>A plain call: the tip, TILT, BRAKING.</summary>
+        public static readonly CountdownStack.Rgba Call = CountdownStack.Rgba.Bytes(255, 214, 110);
+        /// <summary>ON TARGET, and a landed score.</summary>
+        public static readonly CountdownStack.Rgba Good = CountdownStack.Rgba.Bytes(130, 240, 150);
+        /// <summary>BURN NOW!</summary>
+        public static readonly CountdownStack.Rgba Urgent = CountdownStack.Rgba.Bytes(255, 130, 110);
+        /// <summary>BULLSEYE!</summary>
+        public static readonly CountdownStack.Rgba Bullseye = CountdownStack.Rgba.Bytes(255, 200, 60);
+        /// <summary>The SINK / OFF / TILT instruments and the moments row.</summary>
+        public static readonly CountdownStack.Rgba Numbers = CountdownStack.Rgba.Bytes(232, 240, 246);
+        public const float PlateRadiusPt = 4f, PlatePadXPt = 6f;
+
+        /// <summary>The colour for a coach hint.</summary>
+        public static CountdownStack.Rgba For(in LandingCoachHint hint)
+            => hint.Urgent ? Urgent : hint.Cue == LandingCoachCue.OnTarget ? Good : Call;
     }
 }

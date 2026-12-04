@@ -104,7 +104,7 @@ namespace Kestrel.Core.Tests
             => new RecoveryVerdict
             {
                 Attempted = true, Sink = sink, MissM = miss, TiltDeg = tilt, GradeName = grade, Cause = cause,
-                PlayerFlown = flown, PropLeft = propLeft,
+                PlayerFlown = flown, FlownBonus = flown, PropLeft = propLeft,
                 Marks = new[] { new RecoveryMark { Phase = RecoveryPhase.Landing, Prop = burnProp } },
             };
 
