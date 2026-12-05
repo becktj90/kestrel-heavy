@@ -29,6 +29,13 @@ namespace Kestrel.Core.Flight
         /// </summary>
         public static bool BlockRecoveryPresent;
 
+        /// <summary>
+        /// The player's open landing burn is held (pause menu or a backgrounded app). No watchdog counts that
+        /// time, or it would open the report over the Resume button before the touchdown. Resuming starts a
+        /// fresh window. RecoveryShow owns it.
+        /// </summary>
+        public static bool PlayerBurnHeld;
+
         double armedAt = double.NaN;
 
         public void Reset() => armedAt = double.NaN;
@@ -41,7 +48,7 @@ namespace Kestrel.Core.Flight
         /// </summary>
         public bool ShouldRelease(bool ascentOver, bool recovering, bool cardUp, double unscaledTime)
         {
-            if (cardUp || !ascentOver || !recovering)
+            if (cardUp || !ascentOver || !recovering || PlayerBurnHeld)
             {
                 armedAt = double.NaN;
                 return false;
