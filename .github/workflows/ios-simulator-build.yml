@@ -1,0 +1,174 @@
+# Unsigned iOS *Simulator* build of the shipping Unity app, for Revyl cloud-device testing.
+# Never touches the device export (xcode-export.yml), signing, entitlements, the Xcode project defaults,
+# icons or splash. The Simulator SDK is applied only inside the export step (BuildScript.BuildIOSSimulator),
+# never committed to ProjectSettings. Portrait-only and no Game Center are checked on the built .app.
+#
+# Triggers: manual, and pushes to main that change the game. NOT every PR (macOS runner minutes).
+# This repo is public, so standard GitHub-hosted Linux and macOS minutes are free; the job fails loudly
+# rather than falling back to anything paid. Secrets: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD (same as xcode-export).
+name: iOS Simulator build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to build (branch, tag, or SHA). Default: the dispatched ref"
+        required: false
+        default: ""
+        type: string
+  push:
+    branches: [main, ci/unity-simulator-export]
+    paths:
+      - "unity/**"
+      - "data/**"
+      - "web/js/economy-data/**"
+      - "tools/pack-guide-clips.sh"
+      - ".github/workflows/ios-simulator-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: 6000.3.26f1
+  PROJECT_PATH: unity
+
+jobs:
+  export:
+    name: Unity iOS Simulator export (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+    steps:
+      - name: Require Unity license
+        if: env.HAS_LICENSE != 'true'
+        run: |
+          echo "UNITY_LICENSE secret is empty; cannot export." >&2
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          lfs: true
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+
+      - uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: Library-iOS-sim-${{ hashFiles('unity/Packages/manifest.json', 'unity/Packages/packages-lock.json', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-iOS-sim-
+            Library-iOS-export-
+            Library-iOS-
+
+      - name: Sync game data into Resources
+        run: |
+          mkdir -p unity/Assets/Resources/KestrelData
+          cp data/*.json web/js/economy-data/constants.json unity/Assets/Resources/KestrelData/
+
+      - name: Pack Thrum guide clips into the player
+        run: bash tools/pack-guide-clips.sh
+
+      - name: Export iOS Xcode project (Simulator SDK)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          projectPath: ${{ env.PROJECT_PATH }}
+          targetPlatform: iOS
+          buildMethod: Kestrel.Slice.Editor.BuildScript.BuildIOSSimulator
+          buildsPath: build
+          buildName: iOSSimulator
+          versioning: None
+          allowDirtyBuild: true
+
+      # tar keeps the executable bits that upload-artifact would drop (Unity's Xcode build phases run scripts).
+      - name: Pack the export
+        run: |
+          set -euo pipefail
+          # GameCI passes -customBuildPath <buildsPath>/<targetPlatform>/<buildName>
+          test -d build/iOS/iOSSimulator/Unity-iPhone.xcodeproj
+          sudo tar -C build/iOS/iOSSimulator -czf "$RUNNER_TEMP/ios-simulator-export.tar.gz" .
+          ls -lh "$RUNNER_TEMP/ios-simulator-export.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-export
+          path: ${{ runner.temp }}/ios-simulator-export.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
+  simulator-app:
+    name: Unsigned simulator .app (macOS)
+    needs: export
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-simulator-export
+          path: ${{ runner.temp }}/dl
+
+      - name: Unpack the export
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/export"
+          tar -C "$RUNNER_TEMP/export" -xzf "$RUNNER_TEMP/dl/ios-simulator-export.tar.gz"
+          # Git LFS pointers must not have reached this job: the Libraries come straight from the Unity export.
+          if head -c 200 "$RUNNER_TEMP/export/Libraries/libiPhone-lib.a" | grep -q "git-lfs.github.com"; then
+            echo "::error::libiPhone-lib.a is a Git LFS pointer, not a library"; exit 1
+          fi
+
+      - name: Build for the iOS Simulator (unsigned)
+        working-directory: ${{ runner.temp }}/export
+        run: >-
+          xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone
+          -configuration Release -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/DerivedData"
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=NO
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          build
+
+      - name: Locate and verify the .app
+        id: app
+        run: |
+          set -euo pipefail
+          apps=("$RUNNER_TEMP"/DerivedData/Build/Products/Release-iphonesimulator/*.app)
+          [ "${#apps[@]}" -eq 1 ] || { echo "expected exactly one .app, found ${#apps[@]}" >&2; exit 1; }
+          app="${apps[0]}"
+          plist="$app/Info.plist"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "bundle id:  $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
+          echo "version:    $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist"))"
+          # Portrait only (upside-down allowed): no landscape orientation may be declared.
+          orient=$(/usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$plist")
+          echo "orientations: $orient" | tr -s ' \n' ' '; echo
+          if echo "$orient" | grep -qi landscape; then echo "::error::App declares a landscape orientation"; exit 1; fi
+          # No Game Center: GameKit must not be linked.
+          main_bin="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+          if otool -L "$main_bin" | grep -q GameKit; then echo "::error::GameKit is linked"; exit 1; fi
+          lipo -info "$main_bin"
+
+      - name: Zip the .app
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          ditto -c -k --keepParent "${{ steps.app.outputs.app }}" "$RUNNER_TEMP/out/KestrelHeavy-simulator.app.zip"
+          ls -lh "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KestrelHeavy-simulator-app
+          path: ${{ runner.temp }}/out/KestrelHeavy-simulator.app.zip
+          retention-days: 7
+          if-no-files-found: error
