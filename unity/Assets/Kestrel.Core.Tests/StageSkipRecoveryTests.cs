@@ -152,20 +152,23 @@ namespace Kestrel.Core.Tests
 
         /// <summary>Playtest KH-6/7: boostback and coast keep pace with a warped ascent, up to the entry burn.</summary>
         [Test]
-        public void Kh7PlannedBooster_WarpCatchUpStopsAtTheEntryBurnAndMatchesLiveStepping()
+        public void Kh7PlannedBooster_WarpCatchUpStopsWhereTheCameraFollowsAndMatchesLiveStepping()
         {
+            // The sim flies Boostback, Coast, then the grid-fin Descent, and only then the Entry burn. The
+            // camera follows the booster from Descent (RecoveryPicture.Follow), so catch-up stops there.
             var live = BeginBooster(7);
             int n = 0;
-            while (live.Landing.Sample().Phase != RecoveryPhase.Entry && n++ < 100000)
+            while (live.Landing.Sample().Phase != RecoveryPhase.Descent && n++ < 100000)
                 live.Landing.Step(1.0 / 60.0, RecoveryStick.Assisted);
             var liveSample = live.Landing.Sample();
+            Assert.That(liveSample.Phase, Is.EqualTo(RecoveryPhase.Descent), "the live booster reaches the grid-fin descent");
 
             var warped = BeginBooster(7);
-            for (int i = 0; i < 10000 && warped.Landing.Sample().Phase != RecoveryPhase.Entry; i++)
+            for (int i = 0; i < 10000 && warped.Landing.Sample().Phase != RecoveryPhase.Descent; i++)
                 warped.Landing.CatchUp(0.15, RecoveryStick.Assisted);
-            AssertSameSample(liveSample, warped.Landing.Sample(), "KH-7 entry burn");
+            AssertSameSample(liveSample, warped.Landing.Sample(), "KH-7 grid-fin descent");
             warped.Landing.CatchUp(500, RecoveryStick.Assisted);
-            AssertSameSample(liveSample, warped.Landing.Sample(), "the burns only fly on presented time");
+            AssertSameSample(liveSample, warped.Landing.Sample(), "the watched phases only fly on presented time");
         }
 
         /// <summary>The ascent ending first no longer settles a planned landing the player can watch.</summary>

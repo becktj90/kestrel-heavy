@@ -510,7 +510,7 @@ namespace Kestrel.Core.Flight
         /// Playtest KH-6: the ascent warped on while the booster flew in real time, ended first, and the landing was
         /// settled without ever being seen. Boostback and coast of a planned landing now take the extra
         /// <paramref name="seconds"/> the ascent warped through, at the same fixed recovery steps <see cref="Step"/>
-        /// takes (so the verdict is unchanged), banking any part step. It stops at the entry burn, where the camera
+        /// takes (so the verdict is unchanged), banking any part step. It stops at the grid-fin descent, where the camera
         /// follows the booster and the warp holds ×1; from there the booster only flies on presented time.
         /// </summary>
         public void CatchUp(double seconds, in RecoveryStick stick, IFlightSimSink sink = null)

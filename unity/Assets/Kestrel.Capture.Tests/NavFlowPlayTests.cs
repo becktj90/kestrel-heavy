@@ -952,13 +952,24 @@ namespace Kestrel.Capture.Tests
             yield return Until(ReportShown, 60f);
             var next = Find(UiIds.ReportNext);
             Assert.IsNotNull(next, "KH-3 passes, so the card offers Next mission");
+            // LaunchAfter(2) never touches the save, so whether KH-4 counts as unlocked depends on whether the
+            // pass was written. Unlocked: the next designer must load fresh. Otherwise Next lands on the Missions
+            // list. Either way the finished flight must be gone and a screen with UI must be up.
+            bool unlocked = ScreenStub.ClearedCount() >= 3;
             Click(next);
-            SliceApp fresh = null;
-            yield return Until(() => !flow.Busy && flow.Current == AppScreen.Design
-                && (fresh = UnityEngine.Object.FindAnyObjectByType<SliceApp>()) != null && fresh != app);
-            Assert.IsTrue(fresh != null && fresh != app, "the Design scene reloaded");
-            Assert.AreEqual("m4", GameSession.Current?.MissionId, "the next mission is carried");
-            Assert.IsFalse(fresh.FlightHudVisible, "the designer, not the finished flight");
+            yield return Until(() => !flow.Busy && flow.Current != null
+                && (flow.Current == AppScreen.Missions
+                    || (flow.Current == AppScreen.Design && UnityEngine.Object.FindAnyObjectByType<SliceApp>() != app)), 60f);
+            var fresh = UnityEngine.Object.FindAnyObjectByType<SliceApp>();
+            Assert.IsTrue(fresh == null || fresh != app, "the finished flight's scene was replaced");
+            if (unlocked)
+            {
+                Assert.AreEqual(AppScreen.Design, flow.Current, "KH-4 is unlocked, so Next opens its designer");
+                Assert.IsNotNull(fresh, "a new designer is up");
+                Assert.AreEqual("m4", GameSession.Current?.MissionId, "the next mission is carried");
+                Assert.IsFalse(fresh.FlightHudVisible, "the designer, not the finished flight");
+            }
+            else Assert.AreEqual(AppScreen.Missions, flow.Current, "KH-4 is still locked, so Next opens the Missions list");
             Assert.IsFalse(ReportShown(), "no card left over");
             NothingThrew();
         }
