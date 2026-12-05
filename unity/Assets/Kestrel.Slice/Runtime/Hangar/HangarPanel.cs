@@ -370,8 +370,8 @@ namespace Kestrel.Slice
                     () => TankCutawayRequested?.Invoke(), "Inspect the tank shell and internal isogrid. Drag the rocket to rotate."));
             switch (p.kind)
             {
-                case PartKind.Stage: BuildEngined(p); if (p.index == 0) BuildRecovery(); break;
-                case PartKind.Boosters: BuildBoosters(); BuildEngined(p); break;
+                case PartKind.Stage: BuildEngined(p); HeatShieldRow(); if (p.index == 0) BuildRecovery(); break;
+                case PartKind.Boosters: BuildBoosters(); BuildEngined(p); HeatShieldRow(); break;
                 case PartKind.Interstage: BuildInterstage(p.index); break;
                 case PartKind.Fairing: BuildFairing(); break;
                 case PartKind.Payload: BuildPayload(); break;
@@ -462,6 +462,13 @@ namespace Kestrel.Slice
                 () => D.Obj("strapOns")?.Str("kind"), id => Do(d => HangarEditor.SetBoosterKind(C, d, id)), refreshers));
             if (engineer && D.Obj("strapOns")?.Str("kind") == "liquid")
                 content.Add(ui.Switch("Crossfeed", "Boosters feed the core", () => D.Obj("strapOns")?.Bool("crossfeed") ?? false, on => Do(d => HangarEditor.SetCrossfeed(d, on)), refreshers));
+        }
+
+        // B-07: more than 9 engines on one stage or booster group burns the base without a heat shield.
+        void HeatShieldRow()
+        {
+            if (!HangarEditor.ShowsHeatShield(D)) return;
+            content.Add(ui.Switch("Heat shield", "Keeps lots of engines from cooking the base", () => D.Bool("heatShield"), on => Do(d => HangarEditor.SetHeatShield(d, on)), refreshers));
         }
 
         void BuildRecovery()

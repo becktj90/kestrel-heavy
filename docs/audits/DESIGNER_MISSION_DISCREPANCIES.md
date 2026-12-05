@@ -6,7 +6,7 @@ Re-scored on `main` `1a69b7c1`. Full writeup: [`rerun-2026-11-10/RESCORE.md`](re
 
 **Closed on this pass:** B-02 (payload min 10 kg; KH-3 launches), B-04 (one `PayloadFit` rule; `missions fit` clean on KH-1…20), B-06 (cryo named on Starter), B-09 (Hangar landing-fuel control), M-30 (fairing jettison altitude wired). B-01 and B-03 were already Fixed.
 
-**Still Open (product):** B-05, B-07. B-10's Simple stop (#571) only covers failures the designer predicts, so it stays partial until B-05 runs the failure model the same way everywhere. Remaining Majors/Minors not re-scored stay Open.
+**Still Open (product):** B-05. B-10's Simple stop (#571) only covers failures the designer predicts, so it stays partial until B-05 runs the failure model the same way everywhere. Remaining Majors/Minors not re-scored stay Open.
 
 **Harness vs game:** verdict t600 counts match the 2026-11-09 rerun (131 `BATCH_PASS_LIVE_FAIL`, 155 `LIVE_TIMEOUT`) because that profile still cuts at t=600. `out2500` drops those to 82 and 3. Shipping FlightDriver is B-01/B-03, not this profile.
 
@@ -73,7 +73,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 | B-04 | Blocker | Fit | KH-4–20 | Three different payload-fit rules (designer vs mission vs readout) | **Fixed** (one PayloadFit rule; PayloadFitRuleTests + missions fit; 2026-11-10) |
 | B-05 | Blocker | Failure model | All | Failure model switched on by unrelated fields; prediction ≠ judge; red risks only warn; Simple says "ready" | Open |
 | B-06 | Blocker | Failure model | All | Cryo rule mismatch: LOX on composite or glass-phenolic failed at T+0, unwarned | **Fixed** (Starter names cryo; StarterHonestReadyTests; 2026-11-10) |
-| B-07 | Blocker | Failure model | All | More than 9 engines with no heat shield fail on base heating; no rule and no heat-shield control | Open |
+| B-07 | Blocker | Failure model | All | More than 9 engines with no heat shield fail on base heating; no rule and no heat-shield control | Fixed (#570): warning and heat-shield switch; mass and cost still open |
 | B-08 | Blocker | Failure model | All | Unguided solids exempt from max-Q in the designer, not in flight | **Fixed** (exemption removed from Validate and DesignRules; `UnguidedSolid_MaxQ_AgreesWithTheFailureMonitor`; #569) |
 | B-09 | Blocker | Designer | KH-10, KH-19 | No control for booster landing fuel (boosters-must-land missions unwinnable from the designer) | **Fixed** (Hangar landing-fuel stepper + reserve checks; 2026-11-10) |
 | B-10 | Blocker | Designer | All | Simple layer says "This design is ready to fly." on 217 designs that fail 0/5 | Fixed (#571): Simple shows the launch gate's one plain stop on a certain red prediction, Δv short of the goal or a cargo that does not fit; designs the designer cannot predict (B-05) still read Ready |
@@ -293,6 +293,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 - **Fix:** add a heat-shield control (with mass and cost), and a designer rule that blocks or warns, using the same threshold.
 - **Sources:** D-VER-07, D-OPT-01.
 - **Confidence:** run.
+- **Status:** Fixed (#570) except the shield's mass and cost, which the model does not have yet. `DesignRules` warns `base-heat` with the monitor's own engine count (`FailureMonitor.BaseHeatEngines`, limit 9 per stage, strap-ons count every engine). The hangar has a Heat shield switch on stages and boosters, and Fix it turns it on. Pinned by `BaseHeatRuleTests`. Follow-ups: shield mass and cost; the DesignerV3 and Stepper panels' own switch.
 
 ### B-08 · Unguided solids exempt from max-Q only in the designer
 - **Missions:** all.

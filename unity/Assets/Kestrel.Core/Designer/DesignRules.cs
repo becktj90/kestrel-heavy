@@ -42,6 +42,7 @@ namespace Kestrel.Core.Designer
             {
                 LiftoffEngines(c, d, readout, blocks, warnings);
                 Cryo(c, d, warnings);
+                BaseHeat(d, warnings);
                 Rcs(d, warnings);
                 Stability(c, d, blocks, warnings);
                 Reference(c, design, d, blocks, warnings);
@@ -201,6 +202,19 @@ namespace Kestrel.Core.Designer
             }
             for (int i = 0; i < d.stages.Count; i++) One(d.stages[i]);
             if (d.StrapOnCount > 0) One(d.strapOns);
+        }
+
+        /// <summary>B-07: the same rule the failure monitor flies (FailureMonitor.BaseHeats): more than 9 engines on one stage
+        /// or strap-on group with no heat shield fails on base heating once q passes 5 kPa, a few seconds after liftoff.</summary>
+        static void BaseHeat(Design d, List<Issue> warnings)
+        {
+            int n = FailureMonitor.BaseHeatEngines(d);
+            if (n <= 0) return;
+            warnings.Add(Issue("base-heat", "engines",
+                n + " engines on one stage and no heat shield: base heating fails the flight above "
+                    + Num(FailureMonitor.BaseHeatQPa / 1000) + " kPa. Turn on the heat shield or use "
+                    + FailureMonitor.BaseHeatEngineLimit + " engines or fewer per stage.",
+                "So many engines make the bottom too hot. Turn on the heat shield, or use fewer engines.", null, "heatShield"));
         }
 
         static void Rcs(Design d, List<Issue> warnings)

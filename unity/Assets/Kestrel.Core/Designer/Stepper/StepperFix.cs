@@ -264,6 +264,10 @@ namespace Kestrel.Core.Designer.Stepper
             if (now.Has("payload-g") || now.Has("overg") || now.Has("risk-overg"))
                 Add(2, false, now.Measured, false, false, d => LowerG(catalog, d));
 
+            // B-07: one switch clears base heating (the flight model has no mass or cost for the shield yet).
+            if (now.Has("base-heat"))
+                Add(2, false, false, true, false, d => HangarEditor.SetHeatShield(d, true));
+
             if (now.Has("landing-hardware") || now.Has("rcs-for-landing"))
                 Add(3, false, false, true, false, Gear);
 
