@@ -105,3 +105,16 @@ test('engine-out: super-heavy is well above the old 48% and clusters beat no-tol
   for (let k = 0; k < 5; k++) assert.ok(clusterReliability(9, 0.99, k + 1) >= clusterReliability(9, 0.99, k));
   assert.ok(clusterReliability(9, 0.995, 1) > clusterReliability(9, 0.99, 1));
 });
+
+test('landing reserve does not change the propellant bill (audit M-20: it is part of propMass)', async () => {
+  const { PRESETS, priceDesign } = await load();
+  for (const p of PRESETS) {
+    const base = clone(p);
+    base.stages[0].landingPropMass = 0;
+    const reserved = clone(base);
+    reserved.stages[0].landingPropMass = Math.floor(reserved.stages[0].propMass * 0.3);
+    const a = priceDesign(base), b = priceDesign(reserved);
+    assert.strictEqual(b.byCategory.propellant, a.byCategory.propellant, `${p.id} propellant`);
+    assert.strictEqual(b.recurring, a.recurring, `${p.id} recurring`);
+  }
+});

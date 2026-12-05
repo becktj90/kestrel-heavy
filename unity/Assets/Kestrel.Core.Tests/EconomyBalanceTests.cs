@@ -365,5 +365,23 @@ namespace Kestrel.Core.Tests
             }
             Assert.AreEqual(Career.MigrationFactor(campaign, 20), Career.MigrationFactor(campaign, 99));
         }
+
+        /// <summary>Audit M-20: landing propellant is already inside propMass (Mass.cs), so a 30% reserve on the workhorse
+        /// (same 260 t of propellant) used to jump the propellant line from 10,018,800 to 12,386,880. It must not move.</summary>
+        [Test]
+        public void LandingReserve_DoesNotChargeThePropellantTwice()
+        {
+            var hangar = HangarData.LoadFromRepo(Golden.Root);
+            var json = HangarEditor.ForkTemplate(hangar.Template("workhorse"));
+            var none = Design.FromJson(json);
+            none.stages[0].landingPropMass = 0;
+            var reserved = Design.FromJson(json);
+            reserved.stages[0].landingPropMass = Math.Floor(reserved.stages[0].propMass * 0.3);
+            Assert.AreEqual(none.stages[0].propMass, reserved.stages[0].propMass, "same propellant on board");
+            var a = CostModel.PriceDesign(catalog, none);
+            var b = CostModel.PriceDesign(catalog, reserved);
+            Assert.AreEqual(a.byCategory["propellant"], b.byCategory["propellant"], "propellant line");
+            Assert.AreEqual(a.recurring, b.recurring, "recurring quote");
+        }
     }
 }

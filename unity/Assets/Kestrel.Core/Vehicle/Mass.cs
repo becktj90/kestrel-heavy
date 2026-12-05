@@ -15,7 +15,7 @@ namespace Kestrel.Core.Vehicle
 
     public static class Mass
     {
-        const double REF_SAFETY = 1.4, SOLID_CASE_FRACTION = 0.09, LEG_FRACTION = 0.06, GRIDFIN_MASS_PER_M2 = 120, RCS_MASS = 250;
+        const double REF_SAFETY = 1.4, SOLID_CASE_FRACTION = 0.09, GRIDFIN_MASS_PER_M2 = 120, RCS_MASS = 250;
         /// <summary>#341: the closed-loop guidance computer on the top stage, kg (data/guidance.json closedLoop.massKg; GuidanceComputerTests pins it).</summary>
         public const double GUIDANCE_COMPUTER_MASS = 25;
         static readonly Dictionary<string, double> AVIONICS_MASS = new Dictionary<string, double> { ["basic"] = 60, ["standard"] = 150, ["redundant"] = 300 };
@@ -63,7 +63,8 @@ namespace Kestrel.Core.Vehicle
                 if (i == d.stages.Count - 1 && d.guidanceComputer) dry += GUIDANCE_COMPUTER_MASS;
                 if (i == 0)
                 {
-                    if (d.legs) dry *= 1 + LEG_FRACTION;
+                    // M-17: the leg kind sets the leg mass, as in Balance (light 6%, heavy 9%).
+                    if (d.legs) dry *= 1 + Kestrel.Core.Flight.RecoveryModel.LegDryFraction(d.legsKind);
                     if (d.gridFins) dry += GRIDFIN_MASS_PER_M2 * Math.PI * Math.Pow(s.diameter / 2, 2);
                     if (d.rcs) dry += RCS_MASS;
                 }

@@ -105,7 +105,7 @@
         "codex": ["codex.count.fuel.s1.load"]
       },
       "visibility":"standard",
-      "economy": {"costOnDone":13206600,"refundOnScrub":0,"currency":"Kc"},
+      "economy": {"costOnDone":12144000,"refundOnScrub":0,"currency":"Kc"},
       "strings": {
         "name":"Stage 1 fuel load",
         "short":"Fuel s1",
@@ -1337,7 +1337,7 @@
         "codex": ["codex.scrub"]
       },
       "visibility":"kid",
-      "economy": {"costOnDone":0,"refundOnScrub":16242600,"currency":"Kc"},
+      "economy": {"costOnDone":0,"refundOnScrub":15180000,"currency":"Kc"},
       "strings": {
         "name":"Scrub",
         "short":"Scrub",
