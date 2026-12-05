@@ -23,6 +23,7 @@ on:
       - "data/**"
       - "web/js/economy-data/**"
       - "tools/pack-guide-clips.sh"
+      - "assets/narration/guide/**"
       - ".github/workflows/ios-simulator-build.yml"
 
 permissions:
@@ -150,13 +151,24 @@ jobs:
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "bundle id:  $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
           echo "version:    $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist"))"
-          # Portrait only (upside-down allowed): no landscape orientation may be declared.
-          orient=$(/usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$plist")
-          echo "orientations: $orient" | tr -s ' \n' ' '; echo
-          if echo "$orient" | grep -qi landscape; then echo "::error::App declares a landscape orientation"; exit 1; fi
-          # No Game Center: GameKit must not be linked.
+          # Portrait only (upside-down allowed): neither the base array nor the iPad-specific array
+          # (which overrides it on iPad) may declare a landscape orientation.
+          for key in UISupportedInterfaceOrientations UISupportedInterfaceOrientations~ipad; do
+            if orient=$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null); then
+              echo "$key: $(echo "$orient" | tr -s ' \n' ' ')"
+              if echo "$orient" | grep -qi landscape; then echo "::error::App declares a landscape orientation in $key"; exit 1; fi
+            else
+              echo "$key: (not set)"
+            fi
+          done
+          # No Game Center: GameKit must not be linked by the launcher or by the embedded UnityFramework
+          # (IosXcodePostprocess strips it from both targets).
           main_bin="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
-          if otool -L "$main_bin" | grep -q GameKit; then echo "::error::GameKit is linked"; exit 1; fi
+          fw_bin="$app/Frameworks/UnityFramework.framework/UnityFramework"
+          test -f "$fw_bin" || { echo "::error::UnityFramework binary not found at $fw_bin"; exit 1; }
+          for bin in "$main_bin" "$fw_bin"; do
+            if otool -L "$bin" | grep -q GameKit; then echo "::error::GameKit is linked by $bin"; exit 1; fi
+          done
           lipo -info "$main_bin"
 
       - name: Zip the .app

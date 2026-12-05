@@ -12,6 +12,8 @@ namespace UnityEditor
     public enum UIOrientation { Portrait, PortraitUpsideDown, LandscapeRight, LandscapeLeft, AutoRotation }
     public enum ScriptingImplementation { Mono2x, IL2CPP }
     public enum iOSTargetDevice { iPhoneOnly, iPadOnly, iPhoneAndiPad }
+    public enum iOSSdkVersion { DeviceSDK, SimulatorSDK }
+    public enum AppleMobileArchitectureSimulator { ARM64, X86_64, Universal }
     public enum IconKind { Any, Application, Settings, Notification, Spotlight, Store }
     public enum WebGLCompressionFormat { Brotli, Gzip, Disabled }
     public enum WebGLExceptionSupport { None, ExplicitlyThrownExceptionsOnly, FullWithStacktrace, FullWithoutStacktrace }
@@ -84,6 +86,7 @@ namespace UnityEditor
         {
             public static string buildNumber { get; set; } public static string appleDeveloperTeamID { get; set; } public static bool appleEnableAutomaticSigning { get; set; }
             public static string targetOSVersionString { get; set; } public static iOSTargetDevice targetDevice { get; set; } public static bool requiresFullScreen { get; set; }
+            public static iOSSdkVersion sdkVersion { get; set; } public static AppleMobileArchitectureSimulator simulatorSdkArchitecture { get; set; }
         }
     }
 }
