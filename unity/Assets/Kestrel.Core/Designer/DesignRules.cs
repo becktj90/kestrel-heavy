@@ -211,9 +211,9 @@ namespace Kestrel.Core.Designer
             int n = FailureMonitor.BaseHeatEngines(d);
             if (n <= 0) return;
             warnings.Add(Issue("base-heat", "engines",
-                n + " engines on one stage and no heat shield: base heating fails the flight above "
+                n + " engines on one stage or booster group and no heat shield: base heating fails the flight above "
                     + Num(FailureMonitor.BaseHeatQPa / 1000) + " kPa. Turn on the heat shield or use "
-                    + FailureMonitor.BaseHeatEngineLimit + " engines or fewer per stage.",
+                    + FailureMonitor.BaseHeatEngineLimit + " engines or fewer per stage (a booster group counts all its engines together).",
                 "So many engines make the bottom too hot. Turn on the heat shield, or use fewer engines.", null, "heatShield"));
         }
 
