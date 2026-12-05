@@ -95,7 +95,8 @@ namespace Kestrel.Slice
         /// <summary>The player's landing burn is open: a planned landing in its Landing phase, not yet down.
         /// Boostback, entry, descent and expendable attempts fly themselves.</summary>
         public bool BurnLive => armed && started && landing != null && !landing.Touched
-            && landing.Fate == BoosterFate.Planned && landing.Body.Phase == RecoveryPhase.Landing;
+            && landing.Fate == BoosterFate.Planned && landing.Body.Phase == RecoveryPhase.Landing
+            && !landing.Concluding;
 
         public void Hold(bool on)
         {
