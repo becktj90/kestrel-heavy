@@ -98,6 +98,13 @@ namespace Kestrel.Core.Flight
     {
         public double t;
         public string kind, cause, fixHint, kid, engineer;
+        /// <summary>A separation collision caused by the seeded staging jitter (the scaled push fell short where the nominal one
+        /// would have cleared). A nominal collision, or any collision with random events off, is a certain failure and leaves this
+        /// false.</summary>
+        public bool jittered;
+        /// <summary>A leg collapse caused only by the seeded recovery gust (the unaugmented sink was within the leg limit).
+        /// A nominal collapse, or any collapse with random events off, is a certain failure and leaves this false.</summary>
+        public bool gusted;
         public int stage;
         public int engineIndex = -1;
         public double value, limit;
@@ -451,7 +458,7 @@ namespace Kestrel.Core.Flight
         readonly bool hasStrapOn;
         readonly EventSchedule schedule;
         FailureScratch scratch;
-        double sepV, sepT;
+        double sepV, sepNominalV, sepT;
         bool sepLive;
         int sepStage;
         public bool Predict;
@@ -881,7 +888,12 @@ namespace Kestrel.Core.Flight
             }
             var hit = FailureModel.Evaluate(sample, ref scratch);
             if (!hit.on) return false;
-            if (Event == null) Event = FailureModel.Explain(hit, step.t, scratch.qPeak);
+            if (Event == null)
+            {
+                Event = FailureModel.Explain(hit, step.t, scratch.qPeak);
+                // Any step in the separation window: jitter caused it only if the unscaled push would have cleared here.
+                if (hit.kind == FailureKind.SeparationCollision) Event.jittered = sepNominalV >= sepMin;
+            }
             return !Predict;
         }
 
@@ -907,6 +919,7 @@ namespace Kestrel.Core.Flight
             if (!info.sepCheck) return false;
             double scale = Gentle || gentle || schedule == null ? 1 : schedule.SepScale(next);
             sepV = RecoveryModel.SeparationRelSpeed(info.sepImpulse * scale, massAft, massForward);
+            sepNominalV = RecoveryModel.SeparationRelSpeed(info.sepImpulse, massAft, massForward);
             sepT = t;
             sepLive = true;
             sepStage = next;
@@ -930,7 +943,13 @@ namespace Kestrel.Core.Flight
                 stability = scratch.minStability,
             };
             var hit = FailureModel.Evaluate(sample, ref scratch);
-            if (hit.on && Event == null) Event = FailureModel.Explain(hit, t, scratch.qPeak);
+            if (hit.on && Event == null)
+            {
+                Event = FailureModel.Explain(hit, t, scratch.qPeak);
+                // Gust alone: the unaugmented sink would have held. A sink already over the limit is certain.
+                if (hit.kind == FailureKind.LegCollapse)
+                    Event.gusted = gust > 0 && !RecoveryModel.LegCollapse(sink, vLeg);
+            }
             return hit.on && !Predict;
         }
 

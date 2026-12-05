@@ -44,6 +44,7 @@ namespace Kestrel.Core.Designer
 
     public sealed class QuickReadout
     {
+        internal QuickReadout ShallowCopy() => (QuickReadout)MemberwiseClone();
         public VehicleMass mass;
         public List<StageReadout> stages = new List<StageReadout>();
         public double liftoffTWR, totalDeltaV, margin, required, targetAlt, liftoffMass;
