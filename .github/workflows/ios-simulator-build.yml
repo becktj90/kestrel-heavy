@@ -17,7 +17,7 @@ on:
         default: ""
         type: string
   push:
-    branches: [main, ci/unity-simulator-export]
+    branches: [main]
     paths:
       - "unity/**"
       - "data/**"
