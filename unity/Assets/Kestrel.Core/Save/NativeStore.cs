@@ -268,29 +268,37 @@ namespace Kestrel.Core.Save
                 if (File.ReadAllText(tmp) != json) throw new SaveException("write", "temp verify failed");
                 Swap(tmp, main);
             }
-            // Without a main file, the temp file may be the newest copy, so Read can still recover it.
-            catch (SaveException) { if (File.Exists(main)) TryDelete(tmp); throw; }
-            catch (Exception e) { if (File.Exists(main)) TryDelete(tmp); throw new SaveException("write", e.Message); }
+            // Drop the temp file only when another readable copy of this key already exists.
+            catch (SaveException) { if (HasReadableCopyBesides(tmp, main)) TryDelete(tmp); throw; }
+            catch (Exception e) { if (HasReadableCopyBesides(tmp, main)) TryDelete(tmp); throw new SaveException("write", e.Message); }
             try { Wrote?.Invoke(); }
             catch (Exception) { }
         }
 
-        // Move the old file aside instead of deleting it, and put it back if the new one cannot take its place.
+        // Move the current main aside instead of deleting it, and put it back if the new one cannot take its place.
         // It is not named .bak: that is the write-once copy from KeepBackup.
+        // A leftover .old (for example after recovery left a truncated main) is kept until the new main is in place.
         void Swap(string tmp, string main)
         {
             if (!File.Exists(main)) { Move(tmp, main); return; }
             string old = main + ".old";
-            if (File.Exists(old)) File.Delete(old);
+            string prev = main + ".prev";
+            // If a previous .old already exists, park it as .prev so a failed swap can still recover it.
+            if (File.Exists(old))
+            {
+                if (File.Exists(prev)) File.Delete(prev);
+                Move(old, prev);
+            }
             Move(main, old);
             try { Move(tmp, main); }
             catch (Exception)
             {
                 try { Move(old, main); }
-                catch (Exception) { /* keep old and tmp */ }
+                catch (Exception) { /* keep old, prev and tmp */ }
                 throw;
             }
             TryDelete(old);
+            TryDelete(prev);
         }
 
         public JsonObject Read(string key)
@@ -300,7 +308,7 @@ namespace Kestrel.Core.Save
             var parsed = TryParseFile(main);
             if (parsed != null) return parsed;
             // The temp file is the newer write; the old file is the previous copy that Swap moved aside.
-            foreach (var side in new[] { main + ".tmp", main + ".old" })
+            foreach (var side in new[] { main + ".tmp", main + ".old", main + ".prev" })
             {
                 var recovered = TryParseFile(side);
                 if (recovered == null) continue;
@@ -321,6 +329,7 @@ namespace Kestrel.Core.Save
             TryDelete(PathFor(key));
             TryDelete(PathFor(key) + ".tmp");
             TryDelete(PathFor(key) + ".old");
+            TryDelete(PathFor(key) + ".prev");
         }
 
         List<string> Keys()
@@ -337,13 +346,24 @@ namespace Kestrel.Core.Save
         }
 
         // Side files count: after a failed swap they can be the only copies of a record.
-        static readonly string[] KeySuffixes = { ".json", ".json.tmp", ".json.old" };
+        static readonly string[] KeySuffixes = { ".json", ".json.tmp", ".json.old", ".json.prev" };
 
         static string FirstFile(string main)
         {
-            foreach (var path in new[] { main, main + ".tmp", main + ".old" })
+            foreach (var path in new[] { main, main + ".tmp", main + ".old", main + ".prev" })
                 if (File.Exists(path)) return path;
             return null;
+        }
+
+        // True when a path other than skip parses as JSON. Used so a failed write does not delete the only readable copy.
+        bool HasReadableCopyBesides(string skip, string main)
+        {
+            foreach (var path in new[] { main, main + ".tmp", main + ".old", main + ".prev" })
+            {
+                if (path == skip) continue;
+                if (TryParseFile(path) != null) return true;
+            }
+            return false;
         }
 
         string PathFor(string key) => Path.Combine(dir, key + ".json");

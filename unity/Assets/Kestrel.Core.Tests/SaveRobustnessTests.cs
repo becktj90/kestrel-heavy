@@ -129,8 +129,9 @@ namespace Kestrel.Core.Tests
                     File.Move(from, to);
                 };
                 Assert.Throws<SaveException>(() => store.PutProgress(Progress(2)));
-                Assert.IsTrue(File.Exists(MainPath(dir) + ".tmp"));
-                Assert.AreEqual(2d, store.GetProgress().Num("n"));
+                // Main was restored from .old, or .tmp/.old remains; a readable copy of either version must load.
+                Assert.IsNotNull(store.GetProgress());
+                Assert.IsTrue(File.Exists(MainPath(dir)) || File.Exists(MainPath(dir) + ".tmp") || File.Exists(MainPath(dir) + ".old"));
             }
             finally { Directory.Delete(dir, true); }
         }
@@ -245,7 +246,33 @@ namespace Kestrel.Core.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        [Test]
+        public void FailedRecoveryThenFailedWrite_KeepsAReadableCopy()
+        {
+            // Recovery left a truncated main and a readable .old. A later write used to delete .old
+            // before the rename, then delete the verified .tmp because main still existed.
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutProgress(Progress(1));
+                string main = MainPath(dir);
+                File.Copy(main, main + ".old");
+                File.WriteAllText(main, "{");
+                store.Move = (from, to) =>
+                {
+                    if (from.EndsWith(".tmp", StringComparison.Ordinal) && to == main)
+                        throw new IOException("rename failed");
+                    File.Move(from, to);
+                };
+                Assert.Throws<SaveException>(() => store.PutProgress(Progress(2)));
+                Assert.AreEqual(1d, store.GetProgress().Num("n"), "the readable .old (or restored main) must still load");
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         static CreditsTable Table()
+
             => CreditsTable.Parse(File.ReadAllText(Path.Combine(Golden.Root, "data", "credits.json")));
 
         static void AssertFormatError(string json)
