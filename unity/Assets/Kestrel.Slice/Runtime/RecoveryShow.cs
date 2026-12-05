@@ -87,6 +87,23 @@ namespace Kestrel.Slice
         // Capture hooks (Kestrel.Capture.Tests AppStoreScreenshotTests). Nothing in play sets HoldForCapture.
         /// <summary>When set, the landing does not advance, so one moment can be shot at several screen sizes.</summary>
         public static bool HoldForCapture;
+
+        /// <summary>True while the pause menu (or a backgrounded app) holds the booster: no presented time passes
+        /// and the burn and tilt buttons read as released.</summary>
+        public bool Held { get; private set; }
+
+        /// <summary>The player's landing burn is open: a planned landing in its Landing phase, not yet down.
+        /// Boostback, entry, descent and expendable attempts fly themselves.</summary>
+        public bool BurnLive => armed && started && landing != null && !landing.Touched
+            && landing.Fate == BoosterFate.Planned && landing.Body.Phase == RecoveryPhase.Landing
+            && !landing.Concluding;
+
+        public void Hold(bool on)
+        {
+            Held = on;
+            ReportWatchdog.PlayerBurnHeld = on && BurnLive;
+            if (on) burnHeld = tiltLeftHeld = tiltRightHeld = false;
+        }
         /// <summary>The booster has separated and its landing is flying.</summary>
         public bool StartedForCapture => started;
         public RecoveryPhase PhaseForCapture => started && landing != null ? landing.Sample().Phase : RecoveryPhase.Idle;
@@ -160,6 +177,8 @@ namespace Kestrel.Slice
             if (stick != null) stick.style.display = DisplayStyle.None;
             if (burnPanel != null) burnPanel.style.display = DisplayStyle.None;
             burnHeld = tiltLeftHeld = tiltRightHeld = false;
+            Held = false;
+            ReportWatchdog.PlayerBurnHeld = false;
             if (deck != null) deck.gameObject.SetActive(false);
             if (plume != null) plume.gameObject.SetActive(false);
             RecoveryLog.Release();
@@ -167,7 +186,7 @@ namespace Kestrel.Slice
 
         public void Present(float dt)
         {
-            if (HoldForCapture) dt = 0f;
+            if (HoldForCapture || Held) dt = 0f;
             if (!armed || flight == null || flight.Sim == null || staging == null)
             {
                 SteerCamera = false;
@@ -213,7 +232,7 @@ namespace Kestrel.Slice
         /// </summary>
         public StageSkipTarget SkipAdvance(double simSeconds)
         {
-            if (HoldForCapture || !(simSeconds > 0) || landing == null || !landing.Started || landing.Touched) return StageSkipTarget.None;
+            if (HoldForCapture || Held || !(simSeconds > 0) || landing == null || !landing.Started || landing.Touched) return StageSkipTarget.None;
             int maxSteps = (int)Math.Ceiling(simSeconds / RecoverySim.NearDt) + 8;
             var entered = landing.AdvanceSkip(Stick(), maxSteps, simSeconds);
             // A lost stage keeps its clock in lockstep, but its burns are not events the skip stops for.
@@ -887,6 +906,7 @@ namespace Kestrel.Slice
 
         void OnDestroy()
         {
+            ReportWatchdog.PlayerBurnHeld = false;
             for (int i = 0; i < owned.Count; i++)
                 if (owned[i] != null) Destroy(owned[i]);
             if (callout != null && callout.parent != null) callout.RemoveFromHierarchy();

@@ -19,6 +19,26 @@ namespace Kestrel.Core.Tests
         {
             RecoveryLog.Clear();
             ReportWatchdog.BlockRecoveryPresent = false;
+            ReportWatchdog.PlayerBurnHeld = false;
+        }
+
+        [Test]
+        public void AHeldPlayerBurnIsNeverReleasedAndResumeStartsAFreshWindow()
+        {
+            RecoveryLog.Engage();
+            var dog = new ReportWatchdog();
+            Assert.IsFalse(dog.TryRelease(true, true, false, 0), "arms before the pause");
+
+            ReportWatchdog.PlayerBurnHeld = true;
+            Assert.IsFalse(dog.TryRelease(true, true, false, ReportWatchdog.ReleaseAfterSeconds + 1));
+            Assert.IsFalse(dog.TryRelease(true, true, false, 600));
+            Assert.IsTrue(RecoveryLog.Active, "the report waits while the booster is held");
+
+            ReportWatchdog.PlayerBurnHeld = false;
+            Assert.IsFalse(dog.TryRelease(true, true, false, 601), "re-arms on the first resumed frame");
+            Assert.IsFalse(dog.TryRelease(true, true, false, 601 + ReportWatchdog.ReleaseAfterSeconds - 0.01));
+            Assert.IsTrue(dog.TryRelease(true, true, false, 601 + ReportWatchdog.ReleaseAfterSeconds));
+            Assert.IsFalse(RecoveryLog.Active);
         }
 
         [Test]
