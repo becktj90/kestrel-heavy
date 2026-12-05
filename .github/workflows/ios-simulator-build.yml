@@ -153,14 +153,19 @@ jobs:
           echo "version:    $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist"))"
           # Portrait only (upside-down allowed): neither the base array nor the iPad-specific array
           # (which overrides it on iPad) may declare a landscape orientation.
-          for key in UISupportedInterfaceOrientations UISupportedInterfaceOrientations~ipad; do
-            if orient=$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist" 2>/dev/null); then
-              echo "$key: $(echo "$orient" | tr -s ' \n' ' ')"
-              if echo "$orient" | grep -qi landscape; then echo "::error::App declares a landscape orientation in $key"; exit 1; fi
-            else
-              echo "$key: (not set)"
-            fi
-          done
+          # The base array is required; the iPad-specific override is optional.
+          base=$(/usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations' "$plist") \
+            || { echo "::error::UISupportedInterfaceOrientations is missing; cannot prove portrait-only"; exit 1; }
+          echo "UISupportedInterfaceOrientations: $(echo "$base" | tr -s ' \n' ' ')"
+          echo "$base" | grep -q 'UIInterfaceOrientationPortrait' \
+            || { echo "::error::base orientations do not include portrait"; exit 1; }
+          if echo "$base" | grep -qi landscape; then echo "::error::App declares a landscape orientation"; exit 1; fi
+          if ipad=$(/usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations~ipad' "$plist" 2>/dev/null); then
+            echo "UISupportedInterfaceOrientations~ipad: $(echo "$ipad" | tr -s ' \n' ' ')"
+            if echo "$ipad" | grep -qi landscape; then echo "::error::App declares a landscape orientation on iPad"; exit 1; fi
+          else
+            echo "UISupportedInterfaceOrientations~ipad: (not set)"
+          fi
           # No Game Center: GameKit must not be linked by the launcher or by the embedded UnityFramework
           # (IosXcodePostprocess strips it from both targets).
           main_bin="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
@@ -169,7 +174,10 @@ jobs:
           for bin in "$main_bin" "$fw_bin"; do
             if otool -L "$bin" | grep -q GameKit; then echo "::error::GameKit is linked by $bin"; exit 1; fi
           done
-          lipo -info "$main_bin"
+          for bin in "$main_bin" "$fw_bin"; do
+            lipo -info "$bin"
+            lipo -verify_arch "$bin" arm64 || { echo "::error::$bin has no arm64 slice"; exit 1; }
+          done
 
       - name: Zip the .app
         run: |
