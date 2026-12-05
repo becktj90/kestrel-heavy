@@ -1,0 +1,43 @@
+# Update Cube Squad App Store Connect URL fields only (privacy / support / marketing).
+# Uses the same ASC API key secrets as asc-listing.yml. Never submits for review.
+name: Cube Squad ASC URLs
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'If true, GET and print current URL fields only (no PATCH)'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cube-squad-asc-urls
+  cancel-in-progress: false
+
+jobs:
+  urls:
+    name: Cube Squad ASC URLs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update Cube Squad URL fields
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install --disable-pip-version-check -q 'cryptography==50.0.0'
+          extra=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            extra="--dry-run"
+          fi
+          "$RUNNER_TEMP/v/bin/python" tools/asc/update_cube_squad_urls.py $extra
