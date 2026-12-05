@@ -1,6 +1,7 @@
 // Designer layers. Simple is the default. Standard unlocks after the first orbit.
 // Engineer is a Settings toggle and is available before that orbit.
 using System.Collections.Generic;
+using Kestrel.Core.Flight;
 
 namespace Kestrel.Core.Designer
 {
@@ -79,10 +80,16 @@ namespace Kestrel.Core.Designer
             o.risks = r.risks?.FindAll(x => x == null || !Seeded(x.kind, x.margin >= 0));
             var f = r.predictedFailure;
             // A separation collision is seeded only when the staging jitter scaled the push; a nominal one (or one with
-            // random events off) is a certain failure.
-            if (f != null && (f.kind == "separation-collision" ? f.jittered : Seeded(f.kind, f.cause == "hazard"))) o.predictedFailure = null;
+            // random events off) is a certain failure. A leg collapse is seeded only when the recovery gust alone pushed
+            // the sink over the leg limit; a nominal collapse is a certain failure.
+            if (f != null && SeededFailure(f)) o.predictedFailure = null;
             return o;
         }
+
+        static bool SeededFailure(FailureEvent f) =>
+            f.kind == "separation-collision" ? f.jittered
+            : f.kind == "leg-collapse" ? f.gusted
+            : Seeded(f.kind, f.cause == "hazard");
 
         static bool Seeded(string kind, bool hazardOnly) =>
             kind == "engine-out" || kind == "bad-mixture"

@@ -102,6 +102,9 @@ namespace Kestrel.Core.Flight
         /// would have cleared). A nominal collision, or any collision with random events off, is a certain failure and leaves this
         /// false.</summary>
         public bool jittered;
+        /// <summary>A leg collapse caused only by the seeded recovery gust (the unaugmented sink was within the leg limit).
+        /// A nominal collapse, or any collapse with random events off, is a certain failure and leaves this false.</summary>
+        public bool gusted;
         public int stage;
         public int engineIndex = -1;
         public double value, limit;
@@ -940,7 +943,13 @@ namespace Kestrel.Core.Flight
                 stability = scratch.minStability,
             };
             var hit = FailureModel.Evaluate(sample, ref scratch);
-            if (hit.on && Event == null) Event = FailureModel.Explain(hit, t, scratch.qPeak);
+            if (hit.on && Event == null)
+            {
+                Event = FailureModel.Explain(hit, t, scratch.qPeak);
+                // Gust alone: the unaugmented sink would have held. A sink already over the limit is certain.
+                if (hit.kind == FailureKind.LegCollapse)
+                    Event.gusted = gust > 0 && !RecoveryModel.LegCollapse(sink, vLeg);
+            }
             return hit.on && !Predict;
         }
 

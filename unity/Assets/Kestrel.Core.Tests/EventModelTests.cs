@@ -329,6 +329,7 @@ namespace Kestrel.Core.Tests
                 {
                     Assert.AreEqual("leg-collapse", mon.Event.kind);
                     Assert.Greater(mon.Event.value, 1.0);
+                    Assert.IsTrue(mon.Event.gusted, "seed " + seed + ": 1 m/s holds; only the gust folded the legs");
                     sawFold = true;
                 }
                 else sawHold = true;
@@ -341,6 +342,19 @@ namespace Kestrel.Core.Tests
             Assert.IsFalse(gentle.OnImpact(400, 1.0), "1 m/s is under the 2 m/s light-leg limit when the gust is off");
             Assert.IsTrue(gentle.OnImpact(401, 2.5), "deterministic leg collapse still fires in gentle");
             Assert.AreEqual("leg-collapse", gentle.Event.kind);
+            Assert.IsFalse(gentle.Event.gusted, "random events off: a sink over the limit is certain");
+
+            // A sink already over the limit stays a certain collapse even when a gust also blows.
+            FailureMonitor alreadyOver = null;
+            for (ulong seed = 1; seed <= 80 && alreadyOver == null; seed++)
+            {
+                var mon = Lander(cat, "campaign", seed);
+                if (mon.Events.GustMps > 0) alreadyOver = mon;
+            }
+            Assert.IsNotNull(alreadyOver, "some campaign seed plants a recovery gust");
+            Assert.IsTrue(alreadyOver.OnImpact(400, 2.5), "2.5 m/s is over the 2 m/s light-leg limit before the gust");
+            Assert.AreEqual("leg-collapse", alreadyOver.Event.kind);
+            Assert.IsFalse(alreadyOver.Event.gusted, "the unaugmented sink already folded the legs");
         }
 
         static void AssertSame(EventSchedule a, EventSchedule b)

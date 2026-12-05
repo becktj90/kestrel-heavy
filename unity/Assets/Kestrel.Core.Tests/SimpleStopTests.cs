@@ -94,6 +94,24 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void Simple_DoesNotStop_ForAGustOnlyLegCollapse_ButStopsForANominalOne()
+        {
+            var gusted = Readout0(0.2, new FlightRisk { kind = "leg-collapse", level = "red", kid = "A gust folded the legs.", odds = 0.1 });
+            gusted.predictedFailure = new FailureEvent { kind = "leg-collapse", kid = "A gust folded the legs.", gusted = true };
+            var p = Experience.Present(Report(gusted), "simple");
+            Assert.AreEqual(Experience.Ready, p.next, "a cached gust-only collapse is not certain");
+            Assert.IsFalse(p.stop);
+            Assert.IsNotNull(gusted.predictedFailure, "the cached readout is not edited");
+            Assert.IsTrue(gusted.predictedFailure.gusted);
+
+            var nominal = Readout0(0.2, new FlightRisk { kind = "leg-collapse", level = "red", kid = "The legs folded.", odds = 0 });
+            nominal.predictedFailure = new FailureEvent { kind = "leg-collapse", kid = "The legs folded." };
+            var stopped = Experience.Present(Report(nominal), "simple");
+            Assert.IsTrue(stopped.stop, "a nominal leg collapse is still a stop");
+            Assert.AreEqual("The legs folded.", stopped.next);
+        }
+
+        [Test]
         public void Simple_StopsWhenDeltaVIsShort_ExceptAHopThatReachesItsApogee()
         {
             var shortDv = Experience.Present(Report(Readout0(-0.1)), "simple");
