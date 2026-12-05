@@ -76,7 +76,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 | B-07 | Blocker | Failure model | All | More than 9 engines with no heat shield fail on base heating; no rule and no heat-shield control | Open |
 | B-08 | Blocker | Failure model | All | Unguided solids exempt from max-Q in the designer, not in flight | **Fixed** (exemption removed from Validate and DesignRules; `UnguidedSolid_MaxQ_AgreesWithTheFailureMonitor`; #569) |
 | B-09 | Blocker | Designer | KH-10, KH-19 | No control for booster landing fuel (boosters-must-land missions unwinnable from the designer) | **Fixed** (Hangar landing-fuel stepper + reserve checks; 2026-11-10) |
-| B-10 | Blocker | Designer | All | Simple layer says "This design is ready to fly." on 217 designs that fail 0/5 | Fixed (#571): Simple shows one plain stop on a red predicted failure, base heating or Δv short; designs the designer cannot predict (B-05) still read Ready |
+| B-10 | Blocker | Designer | All | Simple layer says "This design is ready to fly." on 217 designs that fail 0/5 | Fixed (#571): Simple shows the launch gate's one plain stop on a certain red prediction, Δv short of the goal or a cargo that does not fit; designs the designer cannot predict (B-05) still read Ready |
 | M-01 | Major | Scoring | KH-7, 9, 10, 15, 17–20 | Ellipse and C3 missions pass on on-paper Δv, not flown Δv | Open |
 | M-02 | Major | Scoring | All | Hidden pass conditions (exact payload mass, fit, budget, gentle tier); debrief gives the wrong reason | Open |
 | M-03 | Major | Economy | All, contracts | Mission budgets and rewards about 1000× the real costs | Open |
@@ -321,7 +321,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 - **Fix:** Simple must show a single plain-language stop when a red predicted failure, a fit failure or a mission requirement will fail the flight.
 - **Sources:** D-VER-05.
 - **Confidence:** run.
-- **Status:** Fixed for predicted failures (#571). `Experience.Present` on Simple shows one plain stop (`Experience.StopsFlight`: red `risk-*`, `base-heat`, or `dv-margin` short of the goal) instead of "ready to fly". Payload-fit failures were already blocks. Launch stays enabled. Pinned by `SimpleStopTests` (the lander repro scores 0/5 in FlightBatch). Follow-up: an untouched template does not engage the failure model in the designer (B-05), so it still reads Ready while the batch scores it 0/5.
+- **Status:** Fixed for predicted failures (#571). On Simple, `Experience.Present` now shows the launch gate's soft block (`LaunchGate.Evaluate` on the report's readout: cargo does not fit, Δv short unless a hop reaches its apogee, a certain red prediction minus a tumble the gimbal holds) as its one plain stop instead of "ready to fly". Launch stays enabled. Pinned by `SimpleStopTests` (the lander repro scores 0/5 in FlightBatch). Follow-up: an untouched template does not engage the failure model in the designer (B-05), so it has no red prediction and still reads Ready while the batch scores it 0/5.
 
 ## Major
 

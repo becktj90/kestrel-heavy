@@ -8,15 +8,6 @@ namespace Kestrel.Core.Designer
     {
         public const string KidSchema = "Some of these numbers are outside what the shop can build. Try Make it fly, or turn on Engineer in Settings to see the details.";
         public const string Ready = "This design is ready to fly.";
-        /// <summary>Simple's stop for Δv short of the goal (the stepper's dv-margin red line).</summary>
-        public const string ShortStop = "Not enough speed for this trip. Add fuel, or lighten the cargo.";
-        /// <summary>Fallback when a stop has no kid text.</summary>
-        public const string PlainStop = "This rocket won't make it yet. Turn on Engineer in Settings to see why, or try Make it fly.";
-
-        /// <summary>A warning that means the flight will fail for certain: a red predicted failure (<c>risk-*</c>), base
-        /// heating with no heat shield, or Δv short of the goal. Audit B-10.</summary>
-        public static bool StopsFlight(Issue w)
-            => w != null && (w.stop || (w.code != null && (w.code.StartsWith("risk-") || w.code == "base-heat")));
 
         public static string[] Available(int orbitsCompleted, bool engineerEnabled)
         {
@@ -56,18 +47,18 @@ namespace Kestrel.Core.Designer
                     shown = new List<Issue> { new Issue { code = "schema", tab = "stages", msg = KidSchema } };
                 else shown = nonSchema;
             }
-            Issue stop = null;
+            LaunchGateResult stop = null;
             if (layer == "simple")
             {
-                // B-10: Simple hides warnings, but never says "ready to fly" over a flight that will fail. It shows one
-                // plain-language stop instead. Launch stays enabled (warnings never disable it).
-                stop = warnings.Find(StopsFlight);
+                // B-10: Simple hides warnings, but must not say "ready to fly" over a flight that will fail. The launch gate
+                // already knows (no fit, Δv short of the goal unless the hop reaches its apogee, a deterministic red
+                // prediction minus a tumble the gimbal holds), so its soft block is Simple's one plain stop. It reads the
+                // report's own readout, so a stale or missing ascent is "Checking", not a stop. Launch stays enabled.
+                var gate = LaunchGate.Evaluate(report, report.readout);
+                if (gate.state == LaunchGateState.Blocked && !gate.hard) stop = gate;
                 warnings = new List<Issue>();
                 if (stop != null)
-                {
-                    if (string.IsNullOrEmpty(stop.kid)) stop.kid = stop.code == "dv-margin" ? ShortStop : PlainStop;
-                    warnings.Add(stop);
-                }
+                    warnings.Add(new Issue { code = stop.code ?? "stop", tab = stop.tab ?? "stages", msg = stop.reason, kid = stop.reason });
             }
             if (layer != "engineer") warnings.RemoveAll(w => w.code == "engine-out");
             if (layer != "engineer") { ApplyKid(shown); ApplyKid(warnings); }
@@ -83,7 +74,7 @@ namespace Kestrel.Core.Designer
         {
             var o = new List<Issue>();
             if (src == null) return o;
-            foreach (var x in src) o.Add(new Issue { code = x.code, tab = x.tab, msg = x.msg, kid = x.kid, field = x.field, index = x.index, stop = x.stop });
+            foreach (var x in src) o.Add(new Issue { code = x.code, tab = x.tab, msg = x.msg, kid = x.kid, index = x.index });
             return o;
         }
 
@@ -99,7 +90,7 @@ namespace Kestrel.Core.Designer
     {
         public string layer, next;
         public bool ok, showTune, showSchemaText, makeItFly;
-        /// <summary>Simple only: a warning says the flight will fail, so <see cref="next"/> is a stop, not Ready (B-10).</summary>
+        /// <summary>Simple only: <see cref="next"/> is a stop (the flight will fail), not Ready (B-10).</summary>
         public bool stop;
         public List<Issue> blocks, warnings;
     }

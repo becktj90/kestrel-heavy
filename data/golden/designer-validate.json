@@ -21154,7 +21154,6 @@
     ],
     "warnings": [],
     "next": "Some of these numbers are outside what the shop can build. Try Make it fly, or turn on Engineer in Settings to see the details.",
-    "stop": false,
     "showTune": false,
     "showSchemaText": false,
     "makeItFly": true
@@ -21181,7 +21180,6 @@
     "blocks": [],
     "warnings": [],
     "next": "This design is ready to fly.",
-    "stop": false,
     "showTune": false,
     "showSchemaText": false,
     "makeItFly": true
@@ -21214,7 +21212,6 @@
     ],
     "warnings": [],
     "next": "Some of these numbers are outside what the shop can build. Try Make it fly, or turn on Engineer in Settings to see the details.",
-    "stop": false,
     "showTune": false,
     "showSchemaText": false,
     "makeItFly": true
@@ -21247,7 +21244,6 @@
      }
     ],
     "next": "Liftoff TWR 1.03 is slow off the pad (lots of gravity loss). Aim for 1.25 or more.",
-    "stop": false,
     "showTune": false,
     "showSchemaText": false,
     "makeItFly": true
@@ -21280,7 +21276,6 @@
     ],
     "warnings": [],
     "next": "name: string required",
-    "stop": false,
     "showTune": true,
     "showSchemaText": true,
     "makeItFly": true
@@ -21313,7 +21308,6 @@
      }
     ],
     "next": "Liftoff TWR 1.03 is slow off the pad (lots of gravity loss). Aim for 1.25 or more.",
-    "stop": false,
     "showTune": true,
     "showSchemaText": true,
     "makeItFly": true
@@ -21334,7 +21328,6 @@
     "blocks": [],
     "warnings": [],
     "next": "This design is ready to fly.",
-    "stop": false,
     "showTune": false,
     "showSchemaText": false,
     "makeItFly": true

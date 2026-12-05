@@ -25,59 +25,90 @@ namespace Kestrel.Core.Tests
             campaign = Campaign.Load(Golden.Root);
         }
 
-        static EngineeringReport Report(params Issue[] warnings)
-            => new EngineeringReport { ok = true, blocks = new List<Issue>(), warnings = new List<Issue>(warnings) };
+        static FlightRisk Red(string kind, string kid) => new FlightRisk { kind = kind, level = "red", kid = kid, engineer = kind, tab = "aero" };
+
+        static EngineeringReport Report(QuickReadout r) => new EngineeringReport { ok = true, readout = r };
+
+        static QuickReadout Readout0(double margin = 0.2, params FlightRisk[] risks)
+            => new QuickReadout { margin = margin, fairingFits = true, maxQStale = false, minCar = 3, risks = new List<FlightRisk>(risks) };
 
         [Test]
-        public void Simple_StillReadsReady_WhenNoWarningStopsTheFlight()
+        public void Simple_StillReadsReady_WhenNothingWillFail()
         {
-            var p = Experience.Present(Report(new Issue { code = "twr-marginal", tab = "engines", msg = "slow" }), "simple");
+            Assert.AreEqual(Experience.Ready, Experience.Present(Report(Readout0()), "simple").next);
+            Assert.AreEqual(Experience.Ready, Experience.Present(new EngineeringReport { ok = true }, "simple").next, "no readout: nothing to stop on");
+            var warned = new EngineeringReport { ok = true, readout = Readout0() };
+            warned.warnings.Add(new Issue { code = "twr-marginal", tab = "engines", msg = "slow" });
+            var p = Experience.Present(warned, "simple");
             Assert.AreEqual(Experience.Ready, p.next);
             Assert.IsFalse(p.stop);
             Assert.IsEmpty(p.warnings);
         }
 
         [Test]
-        public void Simple_ShowsOnePlainStop_ForARedRisk()
+        public void Simple_ShowsOnePlainStop_ForACertainRedPrediction()
         {
-            var p = Experience.Present(Report(
-                new Issue { code = "unstable", tab = "aero", msg = "1.0 cal" },
-                new Issue { code = "risk-structural-maxq", tab = "aero", msg = "Structural break-up at 48 kPa", kid = "Too much air push breaks it.", stop = true },
-                new Issue { code = "risk-tumble", tab = "aero", msg = "Tumble", kid = "It flips.", stop = true }), "simple");
+            var report = Report(Readout0(0.2, Red("structural-maxq", "Too much air push breaks it."), Red("thermal", "It overheats.")));
+            report.warnings.Add(new Issue { code = "unstable", tab = "aero", msg = "1.0 cal" });
+            var p = Experience.Present(report, "simple");
             Assert.IsTrue(p.stop);
-            Assert.AreEqual("Too much air push breaks it.", p.next, "kid words, not engineer words");
+            Assert.AreEqual("Too much air push breaks it.", p.next, "kid words");
             Assert.AreEqual(1, p.warnings.Count, "a single stop");
-            Assert.AreEqual("risk-structural-maxq", p.warnings[0].code);
-            Assert.IsTrue(p.ok, "presentation only: the report is unchanged");
+            Assert.AreEqual("structural-maxq", p.warnings[0].code);
+            Assert.IsTrue(p.ok, "presentation only: the report is unchanged, Launch stays enabled");
+            Assert.IsTrue(LaunchGate.Evaluate(report, report.readout).CanLaunch);
         }
 
         [Test]
-        public void Simple_StopsOnDeltaVShortOfTheGoal_AndOnBaseHeating()
+        public void Simple_DoesNotStop_ForATumbleTheGimbalHolds_OrASeededEvent()
         {
-            var shortDv = Experience.Present(Report(new Issue { code = "dv-margin", tab = "propellants", msg = "About 300 m/s short of LEO.", stop = true }), "simple");
-            Assert.AreEqual(Experience.ShortStop, shortDv.next);
-            var thinMargin = Experience.Present(Report(new Issue { code = "dv-margin", tab = "propellants", msg = "Only 3% margin." }), "simple");
-            Assert.AreEqual(Experience.Ready, thinMargin.next, "a thin but positive margin can still fly");
-            var heat = Experience.Present(Report(new Issue { code = "base-heat", tab = "engines", msg = "18 engines", kid = "Too hot." }), "simple");
-            Assert.AreEqual("Too hot.", heat.next);
+            var held = Readout0(0.2, Red("tumble", "It flips."));   // minCar 3 and a fresh ascent: control holds it
+            Assert.AreEqual(Experience.Ready, Experience.Present(Report(held), "simple").next);
+            var weak = Readout0(0.2, Red("tumble", "It flips.")); weak.minCar = 0.6;
+            Assert.AreEqual("It flips.", Experience.Present(Report(weak), "simple").next, "real loss of control is still a stop");
+            var seeded = Readout0(0.2, new FlightRisk { kind = "engine-out", level = "red", kid = "An engine quits.", odds = 0.1 });
+            Assert.AreEqual(Experience.Ready, Experience.Present(Report(seeded), "simple").next, "a fair random event is not certain");
         }
 
         [Test]
-        public void Validate_MarksNegativeDeltaVMargin_AsAStop()
+        public void Simple_StopsWhenDeltaVIsShort_ExceptAHopThatReachesItsApogee()
         {
-            var j = HangarEditor.ForkTemplate(hangar.Template("workhorse"));
-            JsonMut.Set(j.Obj("payload"), "mass", 30000.0);
-            var r = Validate.Engineering(catalog, j);
-            var dv = r.warnings.Find(w => w.code == "dv-margin");
-            Assert.IsNotNull(dv, "a 30 t payload is short of orbit: " + string.Join(",", r.warnings.ConvertAll(w => w.code)) + " blocks " + string.Join(",", r.blocks.ConvertAll(b => b.code)) + " margin " + r.readout?.margin);
-            Assert.IsTrue(dv.stop);
-            Assert.AreNotEqual(Experience.Ready, Experience.Present(r, "simple").next);
+            var shortDv = Experience.Present(Report(Readout0(-0.1)), "simple");
+            Assert.AreEqual(LaunchGate.TooSlow, shortDv.next);
+            Assert.IsTrue(shortDv.stop);
+            var hop = Readout0(-0.1); hop.suborbital = true; hop.targetAlt = 100000; hop.predictedApo_m = 120000;
+            Assert.IsTrue(hop.ReachesApogee);
+            Assert.AreEqual(Experience.Ready, Experience.Present(Report(hop), "simple").next, "the cached ascent reaches the band, so it is not too slow");
+            Assert.AreEqual(Experience.Ready, Experience.Present(Report(Readout0(0.03)), "simple").next, "a thin positive margin still flies");
+        }
+
+        [Test]
+        public void Simple_StopsWhenTheCargoDoesNotFit()
+        {
+            var r = Readout0(); r.fairingFits = false;
+            Assert.AreEqual(LaunchGate.NoFit, Experience.Present(Report(r), "simple").next);
+        }
+
+        [Test]
+        public void Simple_NeverReplacesAHardBlock_AndFollowsTheGateOnAStaleAscent()
+        {
+            var stale = Readout0(0.2, Red("structural-maxq", "Too much air push breaks it.")); stale.maxQStale = true;
+            Assert.AreEqual(LaunchGate.Evaluate(Report(stale), stale).Line, Experience.Present(Report(stale), "simple").next, "same line as the launch gate");
+            var checking = Readout0(); checking.maxQStale = true;
+            Assert.AreEqual(Experience.Ready, Experience.Present(Report(checking), "simple").next, "a stale ascent with nothing red is Checking, not a stop");
+            var blocked = Report(Readout0(0.2, Red("thermal", "It overheats.")));
+            blocked.ok = false;
+            blocked.blocks.Add(new Issue { code = "zero-engines", tab = "engines", msg = "Every stage needs an engine." });
+            var p = Experience.Present(blocked, "simple");
+            Assert.IsFalse(p.stop, "blocks keep their own words");
+            Assert.AreEqual("Every stage needs an engine.", p.next);
         }
 
         [Test]
         public void Standard_AndEngineer_AreUnchanged()
         {
-            var report = Report(new Issue { code = "risk-thermal", tab = "engines", msg = "Thermal failure", kid = "Too hot.", stop = true });
+            var report = Report(Readout0(0.2, Red("thermal", "Too hot.")));
+            report.warnings.Add(new Issue { code = "risk-thermal", tab = "engines", msg = "Thermal failure", kid = "Too hot." });
             Assert.IsFalse(Experience.Present(report, "standard").stop);
             Assert.AreEqual("Too hot.", Experience.Present(report, "standard").next);
             Assert.AreEqual("Thermal failure", Experience.Present(report, "engineer").next);
@@ -107,9 +138,8 @@ namespace Kestrel.Core.Tests
 
             var simple = Experience.Present(report, "simple");
             Assert.AreNotEqual(Experience.Ready, simple.next);
-            Assert.IsTrue(simple.stop);
+            Assert.IsTrue(simple.stop, "readout " + (report.readout == null ? "missing" : report.readout.risks == null ? "no risks" : report.readout.risks.Count + " risks"));
             Assert.AreEqual(1, simple.warnings.Count);
-            StringAssert.StartsWith("risk-", simple.warnings[0].code);
         }
     }
 }
