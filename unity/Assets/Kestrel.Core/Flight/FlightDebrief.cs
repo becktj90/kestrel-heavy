@@ -18,6 +18,8 @@ namespace Kestrel.Core.Flight
         public double IdealDv = double.NaN;
         /// <summary>#313 Physics A: Δv left at the parking orbit and the departing stage's T/W (SimResult.departureDv/TW).</summary>
         public double DepartureDv = double.NaN, DepartureTW = double.NaN;
+        /// <summary>SimResult.departureStages, for the burn time on the card. Null leaves it off; no gate reads it.</summary>
+        public IReadOnlyList<Physics.DepartureStage> DepartureStages;
         public double C3Km2PerS2 = double.NaN;
         public double Reliability = double.NaN;
         public double Margin = double.NaN;
@@ -61,7 +63,7 @@ namespace Kestrel.Core.Flight
         public double ApoKm;
         public double GoalKm;
         /// <summary>Playthrough 2026-11-11: a GTO or C3 mission (MissionRamp.DepartsFromParking). The sim flies the rocket to
-        /// its parking orbit and books the transfer or departure burn on the Δv left there; that burn is not flown.</summary>
+        /// its parking orbit and flies the transfer or departure burn on the Δv left there (<see cref="DepartureBurn"/>).</summary>
         public bool Departs;
         public string TargetKind;
         public double PeriKm = double.NaN;
@@ -69,7 +71,9 @@ namespace Kestrel.Core.Flight
         public double DepartureDvLeft = double.NaN, DepartureNeedMps = double.NaN;
         /// <summary>The flown orbit itself met the target (an ellipse apogee or a C3 actually reached).</summary>
         public bool ReachedDirectly;
-        /// <summary>The flight ended parked, with the transfer or departure burn still to come.</summary>
+        /// <summary>The burn flown from the parking orbit; null when there was none to fly (DepartureBurn.Plan).</summary>
+        public DepartureBurn Burn;
+        /// <summary>The ascent ended short of the target orbit, so the departure burn decides it.</summary>
         public bool Parked => Departs && !ReachedDirectly && !double.IsNaN(DepartureDvLeft) && !double.IsNaN(DepartureNeedMps);
         /// <summary>"transfer" (an ellipse such as GTO) or "departure" (a C3 escape).</summary>
         public string BurnName => TargetKind == "c3" ? "departure" : "transfer";
@@ -87,6 +91,9 @@ namespace Kestrel.Core.Flight
                 : double.NaN;
             double c3 = extra != null ? extra.C3Km2PerS2 : double.NaN;
             ReachedDirectly = MissionScore.TargetMet(row.TargetKind, row.ApoKm, row.PeriKm, row.C3Km2PerS2, apoMeters, periMeters, c3, false, out _);
+            Burn = extra != null
+                ? DepartureBurn.Plan(row, apoMeters, periMeters, c3, extra.DepartureDv, extra.DepartureTW, extra.DepartureStages)
+                : null;
         }
         public double RequiredMps;
         /// <summary>Liftoff wet mass (kg) when known; NaN otherwise. Feeds per-metric PBs.</summary>
@@ -292,6 +299,7 @@ namespace Kestrel.Core.Flight
                 IdealDv = flight.idealDv,
                 DepartureDv = flight.departDv,
                 DepartureTW = flight.departTW,
+                DepartureStages = flight.departStages,
                 C3Km2PerS2 = flight.c3Km2PerS2,
                 Reliability = flight.reliability,
                 Margin = flight.margin,
@@ -560,15 +568,13 @@ namespace Kestrel.Core.Flight
         {
             if (ev == null)
             {
-                // Playthrough 2026-11-11: a GTO or C3 win read "Apogee 204 km. Goal 35786 km." (or "Goal 0 km."). The rocket
-                // is parked; say where, and the Δv left for the burn the sim books but does not fly.
+                // Playthrough 2026-11-11: a GTO or C3 win read "Apogee 204 km. Goal 35786 km." (or "Goal 0 km."). The card
+                // reports the burn flown from the parking orbit; without one, where it parked and what the burn needed.
+                if (facts != null && facts.Burn != null) return DepartureBurnText.CardLine(facts.Burn);
                 if (facts != null && facts.Parked)
                 {
                     PairText(facts.DepartureDvLeft, facts.DepartureNeedMps, out var left, out var need);
-                    string burn = facts.BurnName;
-                    if (passed)
-                        return "Parked " + ParkText(facts) + " with " + left + " m/s left. The " + burn + " burn needs " + need + " m/s and isn't flown.";
-                    return "Parked " + ParkText(facts) + " with " + left + " m/s left. The " + burn + " burn needs " + need + " m/s.";
+                    return "Parked " + ParkText(facts) + " with " + left + " m/s left. The " + facts.BurnName + " burn needs " + need + " m/s.";
                 }
                 double apo = facts != null ? facts.ApoKm : 0;
                 double goal = facts != null ? facts.GoalKm : 0;
@@ -685,6 +691,7 @@ namespace Kestrel.Core.Flight
                 s = s.Replace("{dvleft}", left);
                 s = s.Replace("{dvneed}", need);
                 s = s.Replace("{burn}", f.BurnName);
+                s = s.Replace("{spare}", DepartureBurnText.Whole(Math.Floor(Math.Max(0, dvLeft - dvNeed))));
             }
             return s;
         }

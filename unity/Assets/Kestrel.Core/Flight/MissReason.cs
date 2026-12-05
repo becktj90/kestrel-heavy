@@ -260,6 +260,15 @@ namespace Kestrel.Core.Flight
                 case "c3":
                 {
                     var extra = f.Extra;
+                    // A parked flight with a known departure budget is judged by the departure gate itself, and the miss
+                    // reads as the burn that flew: how far it got before the tanks ran dry.
+                    if (periOk && extra != null && !double.IsNaN(extra.DepartureDv))
+                    {
+                        var facts = new FlightFacts { ApoKm = f.ApoM / 1000.0 };
+                        facts.FillDeparture(row, f.ApoM, f.PeriM, extra);
+                        if (facts.ReachedDirectly || FlightDebrief.DepartureMet(row, extra)) return null;
+                        return Miss("speed", FlightDebrief.NumberLine(null, facts, false), "Add fuel to " + top + ", or another stage.");
+                    }
                     bool dv = extra != null && !double.IsNaN(extra.IdealDv) && extra.IdealDv + 1e-6 >= row.RequiredDeltaV();
                     bool met = row.TargetKind == "ellipse" ? (apoOk && periOk) || (periOk && dv)
                         : (extra != null && !double.IsNaN(extra.C3Km2PerS2) && MissionScore.WithinFraction(extra.C3Km2PerS2, row.C3Km2PerS2, MissionScore.AltitudeFraction)) || (periOk && dv);

@@ -1,8 +1,8 @@
 // Playthrough 2026-11-11 (Kestrel Arcade, Unity play-through of main 45b5b15a): the pass card on KH-7 and KH-15 read
 // "Apogee 204 km. Goal 35786 km." and on KH-9, 10 and 17–20 "Goal 0 km.", and the narrator said "Pass at apogee 204 km.
-// The goal was 35786 km." The sim flies a GTO or C3 mission to its parking orbit and passes it on the Δv left there for
-// the transfer or departure burn (#313 Physics A, FlightDebrief.DepartureMet); that burn is not flown. The card and the
-// narrator now say exactly that, with the sim's own numbers, for every departure mission's campaign winner.
+// The goal was 35786 km." A GTO or C3 mission parks and then flies its transfer or departure burn on the Δv left there
+// (#313 Physics A, FlightDebrief.DepartureMet; DepartureBurn). The card and the narrator report that burn, with the
+// sim's own numbers, for every departure mission's campaign winner.
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -53,7 +53,7 @@ namespace Kestrel.Core.Tests
         }
 
         [TestCaseSource(nameof(DepartureMissions))]
-        public void DepartureWin_SaysParkedWithTheDvLeft_NotApogeeVersusGoal(string id)
+        public void DepartureWin_ReportsTheBurnFlown_NotApogeeVersusGoal(string id)
         {
             var row = campaign.ById(id);
             var design = Winner(id);
@@ -72,15 +72,20 @@ namespace Kestrel.Core.Tests
 
             var card = FlightDebrief.Compose(null, MissionContext.Free(), facts, pool, 100000, null);
             Assert.IsTrue(card.Passed, id);
-            FlightDebrief.PairText(flight.departDv, flight.departReqDv, out var left, out var need);
-            string expect = "Parked " + FlightDebrief.ParkText(facts) + " with " + left + " m/s left. The " + facts.BurnName
-                + " burn needs " + need + " m/s and isn't flown.";
+            Assert.IsNotNull(facts.Burn, id);
+            Assert.IsTrue(facts.Burn.Covered, id);
+            Assert.AreEqual(DepartureBurnText.CardLine(facts.Burn), card.Numbers, id);
             TestContext.WriteLine(id + ": " + card.Numbers + " | " + card.NarratorEng + " | " + card.NarratorKid);
-            Assert.AreEqual(expect, card.Numbers, id);
+            var inv = CultureInfo.InvariantCulture;
+            string burned = System.Math.Round(flight.departReqDv).ToString("#,0", inv);
+            StringAssert.StartsWith((row.TargetKind == "c3" ? "Departure burn " : "Transfer burn ") + burned + " m/s in ", card.Numbers, id);
+            Assert.That(card.Numbers, Does.Contain(row.TargetKind == "c3"
+                ? "C3 " + row.C3Km2PerS2.ToString("0.0#", inv) + " km²/s²"
+                : "Apogee 35,786 km (GTO)."), id);
             Assert.That(card.Numbers, Does.Not.Contain("Goal"), id);
-            Assert.That(card.Numbers, Does.Not.Contain("Apogee"), id);
-            Assert.That(card.Numbers, Does.Contain(((long)System.Math.Round(flight.apoKm)).ToString(CultureInfo.InvariantCulture) + " km"), id + ": the parking height is the sim's");
-            Assert.Less(flight.apoKm, 1000, id + ": parked low, so 'parked' is true");
+            Assert.That(card.Numbers, Does.Not.Contain("flown"), id);
+            Assert.Less(flight.apoKm, 1000, id + ": parked low before the burn");
+            FlightDebrief.PairText(flight.departDv, flight.departReqDv, out var left, out var need);
             Assert.AreNotEqual(left, need, id + ": the pair never reads equal");
 
             StringAssert.StartsWith("narr.pass.depart.", card.NarratorId, id);
@@ -89,7 +94,8 @@ namespace Kestrel.Core.Tests
                 Assert.That(said, Does.Not.Contain("{"), id);
                 Assert.That(said, Does.Not.Contain("apogee").IgnoreCase, id + ": " + said);
                 Assert.That(said, Does.Not.Contain("goal").IgnoreCase, id + ": " + said);
-                Assert.That(said, Does.Contain(left + " m/s"), id + ": " + said);
+                Assert.That(said, Does.Not.Contain("not flown"), id + ": " + said);
+                Assert.That(said, Does.Contain(facts.BurnName + " burn"), id + ": " + said);
                 Assert.IsFalse(PlayerText.Leak(said), said);
             }
         }
@@ -103,7 +109,7 @@ namespace Kestrel.Core.Tests
                 facts.Seed = seed;
                 var card = FlightDebrief.Compose(null, MissionContext.Free(), facts, pool, 100000, null);
                 StringAssert.StartsWith("narr.pass.depart.", card.NarratorId, "seed " + seed);
-                Assert.AreEqual("Parked in a 199 × 204 km orbit with 2480 m/s left. The transfer burn needs 2451 m/s and isn't flown.", card.Numbers);
+                Assert.AreEqual("Parked in a 199 × 204 km orbit with 2480 m/s left. The transfer burn needs 2451 m/s.", card.Numbers);
             }
         }
 
