@@ -441,6 +441,18 @@ namespace Kestrel.Core.Tests
             Assert.IsNull(Find(report.blocks, "maxq-high"), "max-Q stays a warning");
             var standard = Experience.Present(report, "standard");
             Assert.IsNotNull(Find(standard.warnings, "maxq-high"), "Standard shows the max-Q warning on an unguided solid");
+
+            // The other side of the agreement: the same peak breaks the unguided solid in the failure monitor.
+            var monitor = FailureMonitor.Create(cat, parsed, 100000);
+            var step = new FailureMonitor.Step
+            {
+                t = 20, dt = 0.05, alt = 8000, qPa = over, accel = 15, alphaRad = 0,
+                mass = 5000, area = 1, cd = 0.3, stageIndex = 0, propFraction = 0.5,
+                thrusting = true, targetAlt = 100000,
+            };
+            Assert.IsTrue(monitor.Consider(step), "the monitor fails the flight at this peak");
+            Assert.IsNotNull(monitor.Event);
+            Assert.AreEqual("structural-maxq", monitor.Event.kind, "and calls it a max-Q break-up");
         }
 
         [Test]
