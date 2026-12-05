@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Text;
+using Kestrel.Core.Economy;
 using Kestrel.Core.Json;
 using Kestrel.Core.Save;
 using NUnit.Framework;
@@ -133,6 +134,119 @@ namespace Kestrel.Core.Tests
             }
             finally { Directory.Delete(dir, true); }
         }
+
+        [TestCase("{\"kind\":\"credits\",\"data\":{\"bal")]
+        [TestCase("{\"kind\":\"other\"}")]
+        public void UnreadableWallet_IsBackedUp_AndNeverOverwritten(string unreadable)
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                string main = Path.Combine(dir, NativeStore.CreditsKey + ".json");
+                File.WriteAllText(main, unreadable);
+
+                var wallet = CreditsWallet.Load(store, Table());
+                Assert.IsTrue(wallet.RecordUnreadable);
+                Assert.IsFalse(wallet.HasRecord);
+                wallet.GiftBaseline(10);
+                wallet.Save();
+
+                Assert.AreEqual(unreadable, File.ReadAllText(main));
+                Assert.AreEqual(unreadable, File.ReadAllText(main + ".bak"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void TruncatedWallet_RecoveredFromTemp_KeepsTheCorruptBytes()
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                string main = Path.Combine(dir, NativeStore.CreditsKey + ".json");
+                CreditsWallet.Load(store, Table()).Save();
+                File.Copy(main, main + ".tmp");
+                File.WriteAllText(main, "{");
+
+                var wallet = CreditsWallet.Load(store, Table());
+                Assert.IsTrue(wallet.HasRecord);
+                Assert.IsFalse(wallet.RecordUnreadable);
+                Assert.AreEqual("{", File.ReadAllText(main + ".bak"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// <summary>SaveHooks.Bind on the fallback wallet: gift on the first open, CatchUp on every later one.</summary>
+        [Test]
+        public void StorelessWallet_ReopeningTheSameRocket_KeepsThePaidParts()
+        {
+            var table = Table();
+            var wallet = CreditsWallet.Load(null, table);
+            wallet.GiftBaseline(0);
+            wallet.Save();
+            Assert.IsTrue(wallet.HasRecord, "the session wallet is initialized without a disk record");
+            wallet.Balance = 100;
+            Assert.IsTrue(wallet.TryApply(table.Legs));
+            long afterBuy = wallet.Balance;
+
+            if (!wallet.HasRecord) wallet.GiftBaseline(table.Legs);
+            else wallet.CatchUp(table.Legs);
+            wallet.Save();
+
+            Assert.IsTrue(wallet.TryApply(0));
+            Assert.AreEqual(afterBuy + table.Legs, wallet.Balance, "the paid part still refunds");
+        }
+
+        [TestCase(".tmp")]
+        [TestCase(".old")]
+        public void DesignLeftOnlyInASideFile_IsListedBeforeAnyDirectRead(string suffix)
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutDesign(new JsonObject(), "d1", "Kept");
+                string main = Path.Combine(dir, NativeStore.DesignPrefix + "d1.json");
+                File.Move(main, main + suffix);
+                Assert.IsTrue(store.HasBytes(NativeStore.DesignPrefix + "d1"));
+
+                var rows = store.ListDesigns();
+                Assert.AreEqual(1, rows.Count);
+                Assert.AreEqual("Kept", rows[0].Str("name"));
+                Assert.IsTrue(File.Exists(main));
+                Assert.IsFalse(File.Exists(main + suffix));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void DoubleRenameFailure_ListsTheDesignOnce_AndFallsBackToOld()
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutDesign(new JsonObject(), "d1", "First");
+                string main = Path.Combine(dir, NativeStore.DesignPrefix + "d1.json");
+                store.Move = (from, to) =>
+                {
+                    if (to == main) throw new IOException("rename failed");
+                    File.Move(from, to);
+                };
+                Assert.Throws<SaveException>(() => store.PutDesign(new JsonObject(), "d1", "Second"));
+                File.WriteAllText(main + ".tmp", "{");
+
+                var rows = store.ListDesigns();
+                Assert.AreEqual(1, rows.Count);
+                Assert.AreEqual("First", rows[0].Str("name"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        static CreditsTable Table()
+            => CreditsTable.Parse(File.ReadAllText(Path.Combine(Golden.Root, "data", "credits.json")));
 
         static void AssertFormatError(string json)
         {

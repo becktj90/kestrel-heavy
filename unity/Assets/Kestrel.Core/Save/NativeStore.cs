@@ -179,12 +179,11 @@ namespace Kestrel.Core.Save
             return e != null ? e.Obj("data") : null;
         }
 
-        /// <summary>True when the main file or its interrupted temp file exists.</summary>
+        /// <summary>True when the main file, or a temp or old file left by an interrupted write, exists.</summary>
         public bool HasBytes(string key)
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
-            string main = PathFor(key);
-            return File.Exists(main) || File.Exists(main + ".tmp");
+            return FirstFile(PathFor(key)) != null;
         }
 
         /// <summary>
@@ -195,8 +194,8 @@ namespace Kestrel.Core.Save
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
             string main = PathFor(key);
-            string source = File.Exists(main) ? main : main + ".tmp";
-            if (!File.Exists(source)) return false;
+            string source = FirstFile(main);
+            if (source == null) return false;
             string bak = main + ".bak";
             if (File.Exists(bak)) return true;
             try { File.Copy(source, bak); return true; }
@@ -258,7 +257,7 @@ namespace Kestrel.Core.Save
         void Write(string key, JsonObject env)
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
-            if (QuotaEntries.HasValue && !File.Exists(PathFor(key)) && Keys().Count >= QuotaEntries.Value)
+            if (QuotaEntries.HasValue && !HasBytes(key) && Keys().Count >= QuotaEntries.Value)
                 throw new SaveException("quota", "quota");
             string json = JsonWriter.Stringify(env);
             if (Encoding.UTF8.GetByteCount(json) > MaxValueBytes) throw new SaveException("quota", "value exceeds 1000000 bytes");
@@ -269,7 +268,7 @@ namespace Kestrel.Core.Save
                 if (File.ReadAllText(tmp) != json) throw new SaveException("write", "temp verify failed");
                 Swap(tmp, main);
             }
-            // Without a main file, the temp file may be the only copy, so Read can still recover it.
+            // Without a main file, the temp file may be the newest copy, so Read can still recover it.
             catch (SaveException) { if (File.Exists(main)) TryDelete(tmp); throw; }
             catch (Exception e) { if (File.Exists(main)) TryDelete(tmp); throw new SaveException("write", e.Message); }
             try { Wrote?.Invoke(); }
@@ -297,18 +296,20 @@ namespace Kestrel.Core.Save
         public JsonObject Read(string key)
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
-            string main = PathFor(key), tmp = main + ".tmp";
-            var parsed = TryParse(File.Exists(main) ? File.ReadAllText(main) : null);
+            string main = PathFor(key);
+            var parsed = TryParseFile(main);
             if (parsed != null) return parsed;
-            var recovered = TryParse(File.Exists(tmp) ? File.ReadAllText(tmp) : null);
-            if (recovered != null)
+            // The temp file is the newer write; the old file is the previous copy that Swap moved aside.
+            foreach (var side in new[] { main + ".tmp", main + ".old" })
             {
+                var recovered = TryParseFile(side);
+                if (recovered == null) continue;
                 try
                 {
                     File.WriteAllText(main, JsonWriter.Stringify(recovered));
-                    TryDelete(tmp);
+                    TryDelete(side);
                 }
-                catch (IOException) { /* keep tmp */ }
+                catch (IOException) { /* keep the side file */ }
                 return recovered;
             }
             return null;
@@ -324,19 +325,30 @@ namespace Kestrel.Core.Save
 
         List<string> Keys()
         {
-            var o = new List<string>();
-            if (!Directory.Exists(dir)) return o;
+            var o = new SortedSet<string>(StringComparer.Ordinal);
+            if (!Directory.Exists(dir)) return new List<string>();
             foreach (var f in Directory.GetFiles(dir))
             {
                 string name = Path.GetFileName(f);
-                if (!name.EndsWith(".json", StringComparison.Ordinal) || name.EndsWith(".json.tmp", StringComparison.Ordinal)) continue;
-                o.Add(name.Substring(0, name.Length - ".json".Length));
+                foreach (var suffix in KeySuffixes)
+                    if (name.EndsWith(suffix, StringComparison.Ordinal)) o.Add(name.Substring(0, name.Length - suffix.Length));
             }
-            o.Sort(StringComparer.Ordinal);
-            return o;
+            return new List<string>(o);
+        }
+
+        // Side files count: after a failed swap they can be the only copies of a record.
+        static readonly string[] KeySuffixes = { ".json", ".json.tmp", ".json.old" };
+
+        static string FirstFile(string main)
+        {
+            foreach (var path in new[] { main, main + ".tmp", main + ".old" })
+                if (File.Exists(path)) return path;
+            return null;
         }
 
         string PathFor(string key) => Path.Combine(dir, key + ".json");
+
+        static JsonObject TryParseFile(string path) => TryParse(File.Exists(path) ? File.ReadAllText(path) : null);
 
         static JsonObject TryParse(string raw)
         {

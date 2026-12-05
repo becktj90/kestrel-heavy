@@ -31,7 +31,11 @@ namespace Kestrel.Game.Shell
             Store = new NativeStore(SaveDir(), () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), () => (double)UnityEngine.Random.value);
             if (Table != null)
             {
-                try { Current = CreditsWallet.Load(Store, Table); }
+                try
+                {
+                    Current = CreditsWallet.Load(Store, Table);
+                    if (Current.RecordUnreadable) Debug.LogWarning("[Kestrel] credits wallet: unreadable file kept; this session is not saved");
+                }
                 catch (Exception e)
                 {
                     Debug.LogWarning("[Kestrel] credits wallet: " + e.Message);
