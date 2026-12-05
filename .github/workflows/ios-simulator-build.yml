@@ -176,7 +176,7 @@ jobs:
           done
           for bin in "$main_bin" "$fw_bin"; do
             lipo -info "$bin"
-            lipo -verify_arch "$bin" arm64 || { echo "::error::$bin has no arm64 slice"; exit 1; }
+            lipo "$bin" -verify_arch arm64 || { echo "::error::$bin has no arm64 slice"; exit 1; }
           done
 
       - name: Zip the .app
