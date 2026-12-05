@@ -305,14 +305,15 @@ namespace Kestrel.Core.Save
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
             string main = PathFor(key);
-            var parsed = TryReadEnvelope(main);
-            if (parsed != null) return parsed;
+            var parsed = TryParseFile(main);
+            if (IsUsableRecord(parsed)) return parsed;
             // The temp file is the newer write; the old file is the previous copy that Swap moved aside.
-            // A main that parses but has the wrong kind or no data is not usable; try the side files.
+            // A broken envelope (kind but no data) is not usable; a bare blob with no kind still is
+            // (legacy career files). Try the side files when the main is missing or broken.
             foreach (var side in new[] { main + ".tmp", main + ".old", main + ".prev" })
             {
-                var recovered = TryReadEnvelope(side);
-                if (recovered == null) continue;
+                var recovered = TryParseFile(side);
+                if (!IsUsableRecord(recovered)) continue;
                 try
                 {
                     File.WriteAllText(main, JsonWriter.Stringify(recovered));
@@ -371,7 +372,11 @@ namespace Kestrel.Core.Save
 
         string PathFor(string key) => Path.Combine(dir, key + ".json");
 
-        // A usable record has a kind and a data object. Wrong-kind or data-less mains are not copies of this write.
+        // A complete envelope (kind + data) or a bare legacy blob (no kind). A kind without data is broken.
+        static bool IsUsableRecord(JsonObject env)
+            => env != null && (string.IsNullOrEmpty(env.Str("kind")) || env.Obj("data") != null);
+
+        // A usable copy of this write must be an envelope of the expected kind, with data.
         static JsonObject TryReadEnvelope(string path, string kind = null)
         {
             var env = TryParseFile(path);
