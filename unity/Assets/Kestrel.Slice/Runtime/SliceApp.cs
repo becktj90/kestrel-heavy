@@ -327,10 +327,10 @@ namespace Kestrel.Slice
             if (ui != null && ui.Q(ReportView.RootName) != null) return;
             // Same gate as the Escape key: a live ascent that is not in the climax coast.
             if (flight.Running && flight.Result == null && !flight.Coasting) { SetFlightPaused(true); return; }
-            // The ascent is over but the player's landing burn is still open: hold only the booster (the driver must not Hold here).
+            // The ascent is over but the booster landing is still to be seen or flown: hold only the booster (the driver must not Hold here).
             // The hold also stops both report watchdogs, so the HUD and its Resume button stay up.
             if (hud == null || hud.ClassListContains("hidden")) return;
-            if (recovery != null && recovery.BurnLive && !flight.Coasting) { recovery.Hold(true); chrome.Show(true); }
+            if (recovery != null && recovery.LandingOwed && !flight.Coasting) { recovery.Hold(true); chrome.Show(true); }
         }
 
         /// <summary>Reduce Motion: the in-game switch or the iOS setting, whichever is on.</summary>
@@ -1994,11 +1994,13 @@ namespace Kestrel.Slice
             if (flight.Coasting) flight.EnsureReportReady(Time.unscaledTime);
         }
 
-        void PresentRecoveryIfAscentOver()
+        /// <summary>Present a frame outside the live flight picture. <paramref name="paused"/> keeps a planned
+        /// landing waiting for Resume; otherwise nobody can watch it, so it is settled.</summary>
+        void PresentRecoveryIfAscentOver(bool paused = false)
         {
             if (ReportWatchdog.BlockRecoveryPresent) return;
             if (recovery != null && flight != null && flight.Result != null && !flight.Running)
-                recovery.Present(0f);
+                recovery.Present(0f, paused);
         }
 
         void CheckDesignerLanding()
@@ -2098,7 +2100,7 @@ namespace Kestrel.Slice
             {
                 // Pause must not stop BoosterLanding.Conclude: after insertion the report waits on
                 // RecoveryLog.Active, and Present is the only place that Settles it (KH-3 freeze).
-                PresentRecoveryIfAscentOver();
+                PresentRecoveryIfAscentOver(true);
                 return;
             }
             // Capture tests pump Advance + recovery.Present at a fixed dt. Don't also tick them
@@ -2155,6 +2157,9 @@ namespace Kestrel.Slice
                 var reached = recovery.SkipAdvance(flight.SkipAdvancedSimS);
                 if (reached != StageSkipTarget.None) flight.HaltSkip(reached);
             }
+            // Coast warp: boostback and coast keep pace with the warped ascent, so the entry burn (and the
+            // camera, which holds the warp at ×1) arrives before the ascent is over.
+            if (flight.WarpedAheadSimS > 0) recovery?.CatchUp(flight.WarpedAheadSimS);
             recovery?.Present(Time.unscaledDeltaTime);
             if (recovery != null && ground != null && !flight.BurnPlaying)
                 recovery.Aim(cam, ground.position.y, ascentHud != null ? ascentHud.TopCover() : 0f, ascentHud != null ? ascentHud.BottomCover() : 0f);

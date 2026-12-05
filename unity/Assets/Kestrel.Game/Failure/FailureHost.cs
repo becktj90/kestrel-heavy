@@ -201,6 +201,8 @@ namespace Kestrel.Game.Failure
             // A GTO or C3 flight's card also waits for the transfer / departure burn on screen (FlightDriver.Departure).
             // Only a flight with no ascent failure has one, so a loss still opens at once.
             if (flight.ReportHeld) return;
+            // A booster touchdown the player is watching stays up a moment before the card covers it.
+            if (!failed && Time.unscaledTime < ReportWatchdog.CardNotBefore) return;
             if (!latch.TryOpen(result, failed, flight.Running, RecoveryLog.Active))
             {
                 if (latch.Reported && !CardIsUp() && !RecoveryLog.Active && !flight.Running)

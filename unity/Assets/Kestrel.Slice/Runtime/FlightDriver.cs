@@ -62,6 +62,9 @@ namespace Kestrel.Slice
         public StageSkipTarget SkipReached { get; private set; } = StageSkipTarget.None;
         /// <summary>Sim seconds the skip pump advanced this frame (0 when not skipping): SliceApp advances the booster by the same amount, so the two sims stay in lockstep.</summary>
         public double SkipAdvancedSimS { get; private set; }
+        /// <summary>Sim seconds the last frame's coast warp ran beyond real time (0 at ×1, skipping or coasting).
+        /// The returning booster takes the same, so the ascent cannot warp past its landing.</summary>
+        public double WarpedAheadSimS { get; private set; }
         /// <summary>
         /// Telemetry sink for skipped time (set by SliceApp to the FailureHost's sampler). The frame sampler
         /// only runs once per rendered frame, so while the skip fast-forwards the sim it would starve the
@@ -365,6 +368,7 @@ namespace Kestrel.Slice
         {
             // The burn plays after Running has dropped; like the coast it runs on the wall clock and ignores Hold.
             if (Departure.HoldsReport) StepDeparture(frame, unscaled);
+            WarpedAheadSimS = 0;
             if (!Running || Sim == null) return;
             // Climax coast is wall-clock spectacle (#431 / #472): it must advance even while Held/paused.
             // Pause used to early-return before StepCoast, freezing Orbit!/Apogee! forever with no report card
@@ -400,8 +404,10 @@ namespace Kestrel.Slice
             else if (warp != null)
             {
                 warp.Disabled = WarpOff;
+                double warpFrom = Sim.T;
                 warp.Advance(Math.Min(frame, 0.1f), Kestrel.Kit.CinematicEvents.PresentationScale, CameraOnBooster, NarrationBusy);
                 if (warp.MecoThisFrame) Meco = true;
+                if (warp.Factor > 1) WarpedAheadSimS = Math.Max(0, Sim.T - warpFrom - Math.Min(frame, 0.1f));
                 clock = warp.Clock;
             }
             else

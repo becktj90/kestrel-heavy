@@ -20,6 +20,7 @@ namespace Kestrel.Core.Tests
             RecoveryLog.Clear();
             ReportWatchdog.BlockRecoveryPresent = false;
             ReportWatchdog.PlayerBurnHeld = false;
+            ReportWatchdog.ShownLandingT = double.NaN;
         }
 
         [Test]
@@ -38,6 +39,23 @@ namespace Kestrel.Core.Tests
             Assert.IsFalse(dog.TryRelease(true, true, false, 601), "re-arms on the first resumed frame");
             Assert.IsFalse(dog.TryRelease(true, true, false, 601 + ReportWatchdog.ReleaseAfterSeconds - 0.01));
             Assert.IsTrue(dog.TryRelease(true, true, false, 601 + ReportWatchdog.ReleaseAfterSeconds));
+            Assert.IsFalse(RecoveryLog.Active);
+        }
+
+        [Test]
+        public void ALandingBeingShownKeepsTheCardWaitingUntilItStopsAdvancing()
+        {
+            RecoveryLog.Engage();
+            var dog = new ReportWatchdog();
+            double now = 0;
+            for (int i = 1; i <= 60; i++)
+            {
+                now = i;
+                ReportWatchdog.ShownLandingT = 100 + i;
+                Assert.IsFalse(dog.TryRelease(true, true, false, now), "the show is advancing");
+            }
+            Assert.IsFalse(dog.TryRelease(true, true, false, now + 1), "stalled: a fresh window starts");
+            Assert.IsTrue(dog.TryRelease(true, true, false, now + 1 + ReportWatchdog.ReleaseAfterSeconds));
             Assert.IsFalse(RecoveryLog.Active);
         }
 

@@ -98,10 +98,13 @@ namespace Kestrel.Slice
             && landing.Fate == BoosterFate.Planned && landing.Body.Phase == RecoveryPhase.Landing
             && !landing.Concluding;
 
+        /// <summary>The open burn, or a planned landing still in the air that the player is yet to see.</summary>
+        public bool LandingOwed => BurnLive || (armed && started && landing != null && landing.ShowOwed);
+
         public void Hold(bool on)
         {
             Held = on;
-            ReportWatchdog.PlayerBurnHeld = on && BurnLive;
+            ReportWatchdog.PlayerBurnHeld = on && LandingOwed;
             if (on) burnHeld = tiltLeftHeld = tiltRightHeld = false;
         }
         /// <summary>The booster has separated and its landing is flying.</summary>
@@ -179,12 +182,19 @@ namespace Kestrel.Slice
             burnHeld = tiltLeftHeld = tiltRightHeld = false;
             Held = false;
             ReportWatchdog.PlayerBurnHeld = false;
+            ReportWatchdog.ShownLandingT = double.NaN;
+            ReportWatchdog.CardNotBefore = double.NegativeInfinity;
             if (deck != null) deck.gameObject.SetActive(false);
             if (plume != null) plume.gameObject.SetActive(false);
             RecoveryLog.Release();
         }
 
-        public void Present(float dt)
+        /// <summary>
+        /// One display frame. <paramref name="canWatch"/> is false when there is no flight picture to show the
+        /// booster on (HUD folded, pumped capture clock): once the ascent is over it is then settled unseen so
+        /// the report still opens (t466).
+        /// </summary>
+        public void Present(float dt, bool canWatch = true)
         {
             if (HoldForCapture || Held) dt = 0f;
             if (!armed || flight == null || flight.Sim == null || staging == null)
@@ -198,11 +208,17 @@ namespace Kestrel.Slice
                 return;
             }
             if (body.Phase == RecoveryPhase.Down) downAge += dt;
-            // t466: once the ascent is over (insertion or a clean cutoff), the booster finishes at once so the report opens.
+            // t466: once the ascent is over, a booster nobody can watch finishes at once so the report opens; a planned
+            // landing on screen is played out instead (playtest KH-6: it was settled unseen and graded Gold).
             // #79: the sink is the flight sink, so the touchdown announces its camera beat (the slow-motion
-            // touchdown) as the batch flight already does; Conclude never settles an open player burn.
-            landing.Conclude(flight.Result != null && !flight.Running, flight.Lost, flight.CinematicSink);
+            // touchdown) as the batch flight already does.
+            bool wasDown = landing.Touched;
+            bool keeping = landing.WatchOrConclude(flight.Result != null && !flight.Running, flight.Lost, canWatch, dt, Stick(), flight.CinematicSink);
             var sample = landing.Step(dt, Stick(), flight.CinematicSink);
+            ReportWatchdog.ShownLandingT = keeping && !landing.Touched ? sample.T : double.NaN;
+            // The touchdown and its score stay on screen for a moment before the card covers them.
+            if (!wasDown && landing.Touched && landing.ShowsLanding && canWatch && dt > 0f && !flight.CaptureClock)
+                ReportWatchdog.CardNotBefore = Time.unscaledTime + ReportWatchdog.TouchdownHoldSeconds;
             // B01 landing callouts: height above the landing surface during the burn, and the legs, only on a planned landing.
             var voice = flight.GetComponent<Kestrel.Game.Audio.NarrationPlayer>();
             if (voice != null)
@@ -241,6 +257,14 @@ namespace Kestrel.Slice
             if (entered == RecoveryPhase.Entry) return StageSkipTarget.EntryBurn;
             if (entered == RecoveryPhase.Landing || entered == RecoveryPhase.Down) return StageSkipTarget.LandingBurn;
             return StageSkipTarget.None;
+        }
+
+        /// <summary>The ascent warped <paramref name="seconds"/> of sim time past this frame's presented time:
+        /// the booster takes the same on its way to the entry burn (BoosterLanding.CatchUp).</summary>
+        public void CatchUp(double seconds)
+        {
+            if (HoldForCapture || Held || !armed || !started || landing == null || flight == null) return;
+            landing.CatchUp(seconds, Stick(), flight.CinematicSink);
         }
 
         public void Aim(Camera cam, float groundY) => Aim(cam, groundY, 0f, 0f);
@@ -933,6 +957,8 @@ namespace Kestrel.Slice
         void OnDestroy()
         {
             ReportWatchdog.PlayerBurnHeld = false;
+            ReportWatchdog.ShownLandingT = double.NaN;
+            ReportWatchdog.CardNotBefore = double.NegativeInfinity;
             for (int i = 0; i < owned.Count; i++)
                 if (owned[i] != null) Destroy(owned[i]);
             if (callout != null && callout.parent != null) callout.RemoveFromHierarchy();
