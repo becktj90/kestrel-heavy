@@ -23,6 +23,13 @@ namespace Kestrel.Core.Flight
     public static class RecoveryViews
     {
         public const double CalloutSec = 1.20;
+        /// <summary>Presented seconds the camera stays on a booster that is down, and its TOUCHDOWN banner with it.</summary>
+        public const double TouchdownShowSec = 8.0;
+
+        /// <summary>False once a touchdown has had its time: the camera returns to the ascent and the banner clears.
+        /// (The booster clock stops at touchdown, so the callout's own window never ends.)</summary>
+        public static bool StillShowing(RecoveryPhase phase, double secondsDown)
+            => phase != RecoveryPhase.Down || secondsDown < TouchdownShowSec;
 
         public static RecoveryPicture Of(in RecoverySample sample, RecoveryMark[] marks, string cause, double vLeg, bool down)
         {
@@ -116,7 +123,7 @@ namespace Kestrel.Core.Flight
         public static string Touchdown(double sink, double tiltDeg, double missM)
         {
             var inv = CultureInfo.InvariantCulture;
-            return "TOUCHDOWN  " + sink.ToString("0.0", inv) + " m/s  " + tiltDeg.ToString("0.0", inv) + "°  " + missM.ToString("0", inv) + " m";
+            return "TOUCHDOWN  " + sink.ToString("0.0", inv) + " m/s  " + tiltDeg.ToString("0.0", inv) + "°  " + Math.Abs(missM).ToString("0", inv) + " m";
         }
     }
 

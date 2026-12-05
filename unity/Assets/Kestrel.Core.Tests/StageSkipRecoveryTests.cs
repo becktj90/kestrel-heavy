@@ -188,6 +188,25 @@ namespace Kestrel.Core.Tests
             Assert.That(landingFrames, Is.GreaterThan(120), "the landing burn is on screen for over two seconds");
         }
 
+        /// <summary>Playtest KH-6: TO PAD read 10 m under a TOUCHDOWN banner reading -5 m.</summary>
+        [Test]
+        public void Kh7PlannedBooster_ToDeckAndTouchdownQuoteTheSameDistance()
+        {
+            var run = BeginBooster(7);
+            RecoverySample s = default;
+            for (int i = 0; i < 200000 && !run.Landing.Touched; i++)
+                s = run.Landing.Step(1.0 / 60.0, RecoveryStick.Assisted);
+            for (int i = 0; i < 3; i++)
+            {
+                var hud = BoosterHud.Read(s, run.Landing.Craft, run.Landing.UnappliedDeckOffsetM);
+                string want = BoosterHud.Distance(Math.Abs(run.Landing.Verdict.Marks[run.Landing.Verdict.Marks.Length - 1].MissM),
+                    System.Globalization.CultureInfo.InvariantCulture);
+                Assert.AreEqual(want, hud.Target.Value, "frame " + i);
+                StringAssert.EndsWith(" " + want, run.Landing.Callout(s).Line);
+                s = run.Landing.Step(1.0 / 60.0, RecoveryStick.Assisted);
+            }
+        }
+
         [Test]
         public void Kh7PlannedBooster_WithNoPictureStillSettlesSoTheReportOpens()
         {

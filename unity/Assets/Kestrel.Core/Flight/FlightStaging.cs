@@ -598,14 +598,19 @@ namespace Kestrel.Core.Flight
 
         public const float MinFontPt = 8f;
 
+        /// <summary>The touchdown score takes the slot the burn buttons leave, in a face the size of a headline.</summary>
+        public const float ScoreFontPt = 18f, ScoreLinePt = 28f, MomentsFontPt = 13f, MomentsLinePt = 22f;
+
         /// <summary>The line fits one row of the panel at <paramref name="fontPt"/> (by <see cref="FlightHudLayout.BudgetWidth"/>).</summary>
         public static bool LineFits(string text, float hudWidthPt, float fontPt = FontPt)
             => FlightHudLayout.BudgetWidth(text ?? "", fontPt) <= hudWidthPt - 2f * SideInsetPt;
 
         /// <summary>The largest face, <see cref="FontPt"/> down to <see cref="MinFontPt"/> in half points, that keeps the line on one row.</summary>
-        public static float FontFor(string text, float hudWidthPt)
+        public static float FontFor(string text, float hudWidthPt) => FontFor(text, hudWidthPt, FontPt);
+
+        public static float FontFor(string text, float hudWidthPt, float maxPt)
         {
-            for (float pt = FontPt; pt > MinFontPt; pt -= 0.5f)
+            for (float pt = maxPt; pt > MinFontPt; pt -= 0.5f)
                 if (LineFits(text, hudWidthPt, pt)) return pt;
             return MinFontPt;
         }

@@ -93,6 +93,9 @@ namespace Kestrel.Core.Flight
         public double SwellAmpM => swellAmpM;
         /// <summary>#79: where the swell has moved the deck at the booster's current clock.</summary>
         public double DeckOffsetM => Started ? LandingBurnDirector.DeckOffsetM(body.T, swellAmpM) : 0;
+        /// <summary>The deck offset a <see cref="Step"/> sample still has to take off its miss: none once the
+        /// booster is down, where the sample already reads from the moved deck.</summary>
+        public double UnappliedDeckOffsetM => Started && body.Phase != RecoveryPhase.Down ? DeckOffsetM : 0;
 
         /// <summary>
         /// Arm for one flight. Clears the last flight's log. Engages the log (so the report waits for
@@ -317,11 +320,13 @@ namespace Kestrel.Core.Flight
             }
             var sample = RecoverySim.Sample(body, craft);
             RecoveryLog.Tick(body.T);
+            // The deck is where the swell has moved it at touchdown, not where it was charted: every down
+            // sample carries that miss, so the HUD, the callout and the report quote one number.
+            if (sample.Phase == RecoveryPhase.Down)
+                sample.MissM -= LandingBurnDirector.DeckOffsetM(sample.T, swellAmpM);
             if (sample.Phase == RecoveryPhase.Down && !Touched)
             {
                 Touched = true;
-                // The deck is where the swell has moved it at touchdown, not where it was charted.
-                sample.MissM -= LandingBurnDirector.DeckOffsetM(sample.T, swellAmpM);
                 if (markCount > 0 && marks[markCount - 1].Phase == RecoveryPhase.Down)
                     marks[markCount - 1].MissM = sample.MissM;
                 var verdict = RecoveryScore.Judge(sample, craft, TrimMarks());
