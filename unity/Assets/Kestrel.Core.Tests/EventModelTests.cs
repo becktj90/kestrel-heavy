@@ -271,6 +271,48 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void SeparationCollision_DetectedLaterInTheWindow_IsJitteredOnlyIfTheNominalPushWouldClear()
+        {
+            var cat = Golden.Catalog;
+            const double mass = 1000;
+            const double push = 300; // 0.60 m/s nominal on two 1 t masses.
+            bool sawLate = false;
+            for (ulong seed = 1; seed <= 200 && !sawLate; seed++)
+            {
+                var mon = Staged(cat, "campaign", seed, push);
+                double v = RecoveryModel.SeparationRelSpeed(push * mon.Events.SepScale(1), mass, mass);
+                // Clears v_min 0.50 at q = 0, falls under 0.56 at q = 3 kPa. The nominal 0.60 clears both.
+                if (!(v >= 0.5 && v < 0.56)) continue;
+                Assert.IsFalse(mon.OnSeparation(12, 40000, 0, 0, mass, mass), "seed " + seed);
+                Assert.IsNull(mon.Event);
+                Assert.IsTrue(mon.Consider(LaterInWindow(3000)), "seed " + seed);
+                Assert.AreEqual("separation-collision", mon.Event.kind);
+                Assert.IsTrue(mon.Event.jittered, "seed " + seed);
+
+                // At q = 10 kPa v_min is 0.70, so the nominal push collides too: not the jitter's doing.
+                var certain = Staged(cat, "campaign", seed, push);
+                Assert.IsFalse(certain.OnSeparation(12, 40000, 0, 0, mass, mass));
+                Assert.IsTrue(certain.Consider(LaterInWindow(10000)));
+                Assert.AreEqual("separation-collision", certain.Event.kind);
+                Assert.IsFalse(certain.Event.jittered, "seed " + seed);
+                sawLate = true;
+            }
+            Assert.IsTrue(sawLate, "some seed's jitter clears at q = 0 and collides later");
+
+            // Random events off: the push is unscaled, so a late collision is nominal.
+            var gentle = Staged(cat, "kid", 1, push);
+            Assert.IsFalse(gentle.OnSeparation(12, 40000, 0, 0, mass, mass));
+            Assert.IsTrue(gentle.Consider(LaterInWindow(10000)));
+            Assert.AreEqual("separation-collision", gentle.Event.kind);
+            Assert.IsFalse(gentle.Event.jittered);
+        }
+
+        static FailureMonitor.Step LaterInWindow(double qPa) => new FailureMonitor.Step
+        {
+            t = 13, dt = 0.05, alt = 30000, qPa = qPa, mass = 2000, stageIndex = 1, propFraction = 1, targetAlt = 1e9,
+        };
+
+        [Test]
         public void RecoveryGust_AddsSink_AndLegsStillUseTheSameLimit()
         {
             var cat = Golden.Catalog;
@@ -346,7 +388,7 @@ namespace Kestrel.Core.Tests
             return null;
         }
 
-        static FailureMonitor Staged(Catalog cat, string tier, ulong seed)
+        static FailureMonitor Staged(Catalog cat, string tier, ulong seed, double sepImpulse = 255)
         {
             var d = cat.Preset("scout").Clone();
             d.version = 3;
@@ -356,7 +398,7 @@ namespace Kestrel.Core.Tests
             var upper = d.stages[1];
             upper.sepMode = "springs";
             upper.sepImpulseSet = true;
-            upper.sepImpulse = 255;
+            upper.sepImpulse = sepImpulse;
             return FailureMonitor.Create(cat, d, 200000, 7, seed);
         }
 

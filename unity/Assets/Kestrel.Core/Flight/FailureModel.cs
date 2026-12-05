@@ -98,8 +98,9 @@ namespace Kestrel.Core.Flight
     {
         public double t;
         public string kind, cause, fixHint, kid, engineer;
-        /// <summary>A separation collision caused by the seeded staging jitter (the push was scaled). A nominal collision, or any
-        /// collision with random events off, is a certain failure and leaves this false.</summary>
+        /// <summary>A separation collision caused by the seeded staging jitter (the scaled push fell short where the nominal one
+        /// would have cleared). A nominal collision, or any collision with random events off, is a certain failure and leaves this
+        /// false.</summary>
         public bool jittered;
         public int stage;
         public int engineIndex = -1;
@@ -454,7 +455,7 @@ namespace Kestrel.Core.Flight
         readonly bool hasStrapOn;
         readonly EventSchedule schedule;
         FailureScratch scratch;
-        double sepV, sepT;
+        double sepV, sepNominalV, sepT;
         bool sepLive;
         int sepStage;
         public bool Predict;
@@ -884,7 +885,12 @@ namespace Kestrel.Core.Flight
             }
             var hit = FailureModel.Evaluate(sample, ref scratch);
             if (!hit.on) return false;
-            if (Event == null) Event = FailureModel.Explain(hit, step.t, scratch.qPeak);
+            if (Event == null)
+            {
+                Event = FailureModel.Explain(hit, step.t, scratch.qPeak);
+                // Any step in the separation window: jitter caused it only if the unscaled push would have cleared here.
+                if (hit.kind == FailureKind.SeparationCollision) Event.jittered = sepNominalV >= sepMin;
+            }
             return !Predict;
         }
 
@@ -910,13 +916,12 @@ namespace Kestrel.Core.Flight
             if (!info.sepCheck) return false;
             double scale = Gentle || gentle || schedule == null ? 1 : schedule.SepScale(next);
             sepV = RecoveryModel.SeparationRelSpeed(info.sepImpulse * scale, massAft, massForward);
+            sepNominalV = RecoveryModel.SeparationRelSpeed(info.sepImpulse, massAft, massForward);
             sepT = t;
             sepLive = true;
             sepStage = next;
             var s = new Step { t = t, dt = 0.05, alt = alt, qPa = qPa, stageIndex = next, propFraction = 1, targetAlt = 1e9 };
-            bool stop = Consider(s);
-            if (Event != null && Event.kind == "separation-collision" && Event.t == t && scale != 1) Event.jittered = true;
-            return stop;
+            return Consider(s);
         }
 
         public bool OnImpact(double t, double sink)
