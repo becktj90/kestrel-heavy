@@ -268,9 +268,9 @@ namespace Kestrel.Core.Save
                 if (File.ReadAllText(tmp) != json) throw new SaveException("write", "temp verify failed");
                 Swap(tmp, main);
             }
-            // Drop the temp file only when another readable copy of this key already exists.
-            catch (SaveException) { if (HasReadableCopyBesides(tmp, main)) TryDelete(tmp); throw; }
-            catch (Exception e) { if (HasReadableCopyBesides(tmp, main)) TryDelete(tmp); throw new SaveException("write", e.Message); }
+            // Drop the temp file only when another copy of the same kind (with data) already exists.
+            catch (SaveException) { if (HasReadableCopyBesides(tmp, main, env)) TryDelete(tmp); throw; }
+            catch (Exception e) { if (HasReadableCopyBesides(tmp, main, env)) TryDelete(tmp); throw new SaveException("write", e.Message); }
             try { Wrote?.Invoke(); }
             catch (Exception) { }
         }
@@ -305,12 +305,13 @@ namespace Kestrel.Core.Save
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
             string main = PathFor(key);
-            var parsed = TryParseFile(main);
+            var parsed = TryReadEnvelope(main);
             if (parsed != null) return parsed;
             // The temp file is the newer write; the old file is the previous copy that Swap moved aside.
+            // A main that parses but has the wrong kind or no data is not usable; try the side files.
             foreach (var side in new[] { main + ".tmp", main + ".old", main + ".prev" })
             {
-                var recovered = TryParseFile(side);
+                var recovered = TryReadEnvelope(side);
                 if (recovered == null) continue;
                 try
                 {
@@ -355,20 +356,40 @@ namespace Kestrel.Core.Save
             return null;
         }
 
-        // True when a path other than skip parses as JSON. Used so a failed write does not delete the only readable copy.
-        bool HasReadableCopyBesides(string skip, string main)
+        // True when a path other than skip is a usable envelope of the expected kind.
+        // A JSON object with the wrong kind or no data is not enough; keep the verified temp.
+        bool HasReadableCopyBesides(string skip, string main, JsonObject expected)
         {
+            string kind = expected != null ? expected.Str("kind") : null;
             foreach (var path in new[] { main, main + ".tmp", main + ".old", main + ".prev" })
             {
                 if (path == skip) continue;
-                if (TryParseFile(path) != null) return true;
+                if (TryReadEnvelope(path, kind) != null) return true;
             }
             return false;
         }
 
         string PathFor(string key) => Path.Combine(dir, key + ".json");
 
-        static JsonObject TryParseFile(string path) => TryParse(File.Exists(path) ? File.ReadAllText(path) : null);
+        // A usable record has a kind and a data object. Wrong-kind or data-less mains are not copies of this write.
+        static JsonObject TryReadEnvelope(string path, string kind = null)
+        {
+            var env = TryParseFile(path);
+            if (env == null || string.IsNullOrEmpty(env.Str("kind")) || env.Obj("data") == null) return null;
+            if (kind != null && env.Str("kind") != kind) return null;
+            return env;
+        }
+
+        // Read failures (I/O, access) are treated as "not confirmed readable" so a failed write keeps the temp file.
+        static JsonObject TryParseFile(string path)
+        {
+            try
+            {
+                return TryParse(File.Exists(path) ? File.ReadAllText(path) : null);
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
 
         static JsonObject TryParse(string raw)
         {

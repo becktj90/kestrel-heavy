@@ -271,6 +271,31 @@ namespace Kestrel.Core.Tests
             finally { Directory.Delete(dir, true); }
         }
 
+        [TestCase("{\"kind\":\"other\"}")]
+        [TestCase("{\"kind\":\"progress\"}")]
+        public void FailedRename_UnusableMain_KeepsTheVerifiedTemp(string mainJson)
+        {
+            // A main that parses but has the wrong kind, or no data, must not count as a
+            // surviving progress copy: cleanup would otherwise delete the verified .tmp
+            // and GetProgress would return null.
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                string main = MainPath(dir);
+                File.WriteAllText(main, mainJson);
+                store.Move = (from, to) =>
+                {
+                    if (from.EndsWith(".tmp", StringComparison.Ordinal)) throw new IOException("rename failed");
+                    File.Move(from, to);
+                };
+                Assert.Throws<SaveException>(() => store.PutProgress(Progress(2)));
+                Assert.IsTrue(File.Exists(main + ".tmp"), "the verified progress temp must stay");
+                Assert.AreEqual(2d, store.GetProgress().Num("n"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         static CreditsTable Table()
 
             => CreditsTable.Parse(File.ReadAllText(Path.Combine(Golden.Root, "data", "credits.json")));
