@@ -2370,6 +2370,7 @@ namespace Kestrel.Slice
                 ? WebcastBoard.Lost(flight.Result.failure.kind, alt)
                 : WebcastBoard.Pulse(flying, alt, spd, requiredMps, spareMps, q, maxQKpa, orbitLabel, hopGoalM, countVerdict, shortOnSpeed);
             hVerdict.text = pulse.Verdict;
+            if (ascentHud != null) ascentHud.OnTrack = pulse.Verdict == WebcastBoard.VerdictOnTrack;
             hPulse.text = pulse.Detail;
             // B01 mission-status calls hear the board verdict (pulse.Verdict), only while the ascent itself flies.
             // The LIFTOFF banner below is a one-second visual overlay and is not a board verdict.
