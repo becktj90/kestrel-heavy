@@ -371,9 +371,9 @@ namespace Kestrel.Core.Tests
             Assert.IsNull(soundingReport.warnings.Find(w => w.code == "maxq-high"));
             Assert.IsNull(soundingReport.blocks.Find(b => b.code == "maxq-high"));
 
-            // The unguided-solid exemption stays covered by the solid fixture. Under the played checks that solid breaks
+            // B-08: there is no unguided-solid exemption any more. Under the played checks this solid fixture breaks
             // up over 20 g at T+0.6 s, so its own prediction never reaches max-Q; its uncut full flight peaks near 660 kPa.
-            // Note that full-flight peak as its reference: far over the warning line, and still no maxq-high issue.
+            // Note that full-flight peak as its reference: far over the warning line, so it warns like any rocket.
             var solid = Golden.FixtureJson(Golden.SolidSoundingFixture);
             var solidInput = Stack.SimInputs(cat, Design.FromJson(solid));
             var solidFull = Headless.Simulate(solidInput.stages, solidInput.opts);
@@ -383,7 +383,7 @@ namespace Kestrel.Core.Tests
             var solidReport = Validate.Engineering(cat, solid);
             ReferenceAscent.Reset();
             Assert.IsTrue(solidReport.ok);
-            Assert.IsNull(solidReport.warnings.Find(w => w.code == "maxq-high"), "unguided solid is exempt");
+            Assert.IsNotNull(solidReport.warnings.Find(w => w.code == "maxq-high"), "B-08: an unguided solid warns on max-Q");
             Assert.IsNull(solidReport.blocks.Find(b => b.code == "maxq-high"));
         }
 

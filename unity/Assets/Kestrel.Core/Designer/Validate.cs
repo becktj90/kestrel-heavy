@@ -150,7 +150,7 @@ namespace Kestrel.Core.Designer
                 warnings.Add(Iss("unstable", "aero", $"Liftoff stability is {Fmt(r.stabilityCal)} cal. Finned and unguided rockets aim for 1–2 cal."));
             if (aeroBand && r.stabilityCal > 4)
                 warnings.Add(Iss("overstable", "aero", $"Liftoff stability is {Fmt(r.stabilityCal)} cal, past 4. It may weathercock in the wind."));
-            if (!r.maxQStale && r.maxQ_kPa.HasValue && r.maxQ_kPa.Value > MaxQWarnKPa && !DesignRules.UnguidedSolid(c, parsed))
+            if (!r.maxQStale && r.maxQ_kPa.HasValue && r.maxQ_kPa.Value > MaxQWarnKPa)
                 warnings.Add(Iss("maxq-high", "aero", $"Max-Q is {Fmt(r.maxQ_kPa.Value, 1)} kPa, above {MaxQWarnKPa.ToString(System.Globalization.CultureInfo.InvariantCulture)} kPa. This warns only; it does not stop the launch."));
         }
 

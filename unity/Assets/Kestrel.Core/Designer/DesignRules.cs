@@ -250,7 +250,8 @@ namespace Kestrel.Core.Designer
             if (!ReferenceAscent.TryGet(ReferenceAscent.CanonicalKey(c, design), out double qPa, out _, out double g)) return;
             var lim = DesignerLimits.Active;
             double qKpa = qPa / 1000.0;
-            if (qKpa > lim.maxQWarnKPa && !UnguidedSolid(c, d))
+            // B-08: no unguided-solid exemption. The failure monitor breaks solids on q like any stage.
+            if (qKpa > lim.maxQWarnKPa)
                 warnings.Add(Issue("maxq-high", "aero",
                     "Max-Q " + Fmt(qKpa) + " kPa > " + Num(lim.maxQWarnKPa) + " kPa.",
                     "The air pushes really hard on this rocket. Try a pointy nose or less push low down.", null));
@@ -296,7 +297,8 @@ namespace Kestrel.Core.Designer
             return e.gimbal > 0;
         }
 
-        /// <summary>Stage 1 is an unguided solid: solid propellant and gimbal 0. Later stages do not change the exemption.</summary>
+        /// <summary>Stage 1 is an unguided solid: solid propellant and gimbal 0. Later stages do not change it.
+        /// Not a max-Q exemption since B-08: the flight's failure monitor has none.</summary>
         public static bool UnguidedSolid(Catalog c, Design d)
         {
             if (d.stages.Count == 0) return false;
