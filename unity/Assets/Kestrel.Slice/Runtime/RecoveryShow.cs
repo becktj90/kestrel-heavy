@@ -92,12 +92,15 @@ namespace Kestrel.Slice
         /// and the burn and tilt buttons read as released.</summary>
         public bool Held { get; private set; }
 
-        /// <summary>The booster is flying under the player's hands: armed, separated and not yet down.</summary>
-        public bool BurnLive => armed && started && landing != null && !landing.Touched;
+        /// <summary>The player's landing burn is open: a planned landing in its Landing phase, not yet down.
+        /// Boostback, entry, descent and expendable attempts fly themselves.</summary>
+        public bool BurnLive => armed && started && landing != null && !landing.Touched
+            && landing.Fate == BoosterFate.Planned && landing.Body.Phase == RecoveryPhase.Landing;
 
         public void Hold(bool on)
         {
             Held = on;
+            ReportWatchdog.PlayerBurnHeld = on && BurnLive;
             if (on) burnHeld = tiltLeftHeld = tiltRightHeld = false;
         }
         /// <summary>The booster has separated and its landing is flying.</summary>
@@ -174,6 +177,7 @@ namespace Kestrel.Slice
             if (burnPanel != null) burnPanel.style.display = DisplayStyle.None;
             burnHeld = tiltLeftHeld = tiltRightHeld = false;
             Held = false;
+            ReportWatchdog.PlayerBurnHeld = false;
             if (deck != null) deck.gameObject.SetActive(false);
             if (plume != null) plume.gameObject.SetActive(false);
             RecoveryLog.Release();
@@ -901,6 +905,7 @@ namespace Kestrel.Slice
 
         void OnDestroy()
         {
+            ReportWatchdog.PlayerBurnHeld = false;
             for (int i = 0; i < owned.Count; i++)
                 if (owned[i] != null) Destroy(owned[i]);
             if (callout != null && callout.parent != null) callout.RemoveFromHierarchy();

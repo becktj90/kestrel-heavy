@@ -328,6 +328,8 @@ namespace Kestrel.Slice
             // Same gate as the Escape key: a live ascent that is not in the climax coast.
             if (flight.Running && flight.Result == null && !flight.Coasting) { SetFlightPaused(true); return; }
             // The ascent is over but the player's landing burn is still open: hold only the booster (the driver must not Hold here).
+            // The hold also stops both report watchdogs, so the HUD and its Resume button stay up.
+            if (hud == null || hud.ClassListContains("hidden")) return;
             if (recovery != null && recovery.BurnLive && !flight.Coasting) { recovery.Hold(true); chrome.Show(true); }
         }
 
