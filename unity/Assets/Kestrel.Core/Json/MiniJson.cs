@@ -23,7 +23,24 @@ namespace Kestrel.Core.Json
 
     public static class MiniJson
     {
-        public static object Parse(string text) { int i = 0; var v = Value(text, ref i); Ws(text, ref i); if (i != text.Length) throw Err(text, i, "trailing data"); return v; }
+        /// <summary>Malformed, truncated, or null input throws <see cref="FormatException"/>, which save recovery catches.</summary>
+        public static object Parse(string text)
+        {
+            if (text == null) throw new FormatException("JSON: no input");
+            int i = 0;
+            try
+            {
+                var v = Value(text, ref i); Ws(text, ref i);
+                if (i != text.Length) throw Err(text, i, "trailing data");
+                return v;
+            }
+            // The reader indexes past the end of truncated input; a bad \u escape or number can raise the others.
+            catch (Exception e) when (e is IndexOutOfRangeException || e is ArgumentException || e is OverflowException)
+            {
+                throw new FormatException($"JSON: truncated or invalid input at {i}", e);
+            }
+        }
+
         public static JsonObject ParseObject(string text) => (JsonObject)Parse(text);
 
         static Exception Err(string s, int i, string m) => new FormatException($"JSON: {m} at {i}");

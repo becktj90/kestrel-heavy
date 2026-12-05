@@ -29,7 +29,16 @@ namespace Kestrel.Game.Shell
                 catch (Exception e) { Debug.LogWarning("[Kestrel] credits table: " + e.Message); }
             }
             Store = new NativeStore(SaveDir(), () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), () => (double)UnityEngine.Random.value);
-            if (Table != null) Current = CreditsWallet.Load(Store, Table);
+            if (Table != null)
+            {
+                try { Current = CreditsWallet.Load(Store, Table); }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[Kestrel] credits wallet: " + e.Message);
+                    // No store: this session's wallet must not overwrite a record that could not be read.
+                    Current = CreditsWallet.Load(null, Table);
+                }
+            }
             CareerStore.WalletSource = _ => Current;
         }
 

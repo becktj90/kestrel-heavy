@@ -43,6 +43,8 @@ namespace Kestrel.Core.Save
         readonly Func<long> now;
         readonly Func<double> random;
         public int? QuotaEntries;
+        /// <summary>The rename used by writes. Tests replace it to make a rename fail.</summary>
+        public Action<string, string> Move = File.Move;
 
         public NativeStore(string directory, Func<long> now, Func<double> random)
         {
@@ -265,13 +267,31 @@ namespace Kestrel.Core.Save
             {
                 File.WriteAllText(tmp, json);
                 if (File.ReadAllText(tmp) != json) throw new SaveException("write", "temp verify failed");
-                if (File.Exists(main)) File.Delete(main);
-                File.Move(tmp, main);
+                Swap(tmp, main);
             }
-            catch (SaveException) { TryDelete(tmp); throw; }
-            catch (Exception e) { TryDelete(tmp); throw new SaveException("write", e.Message); }
+            // Without a main file, the temp file may be the only copy, so Read can still recover it.
+            catch (SaveException) { if (File.Exists(main)) TryDelete(tmp); throw; }
+            catch (Exception e) { if (File.Exists(main)) TryDelete(tmp); throw new SaveException("write", e.Message); }
             try { Wrote?.Invoke(); }
             catch (Exception) { }
+        }
+
+        // Move the old file aside instead of deleting it, and put it back if the new one cannot take its place.
+        // It is not named .bak: that is the write-once copy from KeepBackup.
+        void Swap(string tmp, string main)
+        {
+            if (!File.Exists(main)) { Move(tmp, main); return; }
+            string old = main + ".old";
+            if (File.Exists(old)) File.Delete(old);
+            Move(main, old);
+            try { Move(tmp, main); }
+            catch (Exception)
+            {
+                try { Move(old, main); }
+                catch (Exception) { /* keep old and tmp */ }
+                throw;
+            }
+            TryDelete(old);
         }
 
         public JsonObject Read(string key)
@@ -299,6 +319,7 @@ namespace Kestrel.Core.Save
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
             TryDelete(PathFor(key));
             TryDelete(PathFor(key) + ".tmp");
+            TryDelete(PathFor(key) + ".old");
         }
 
         List<string> Keys()

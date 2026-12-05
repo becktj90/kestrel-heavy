@@ -1,0 +1,161 @@
+// Truncated and malformed saves must recover, and a failed rename must not lose both copies.
+using System;
+using System.IO;
+using System.Text;
+using Kestrel.Core.Json;
+using Kestrel.Core.Save;
+using NUnit.Framework;
+
+namespace Kestrel.Core.Tests
+{
+    public class SaveRobustnessTests
+    {
+        const string Key = NativeStore.ProgressKey;
+        // Every construct the reader handles: nesting, empties, literals, numbers, escapes, and non-ASCII text.
+        const string Sample = "{\"kind\":\"progress\",\"data\":{\"a\":[1,-2.5e+3,true,false,null,[],{}],\"s\":\"q\\\"\\\\\\n\\u00e9 é\"}}";
+
+        [Test]
+        public void Parse_EveryByteTruncation_ThrowsOnlyFormatException()
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutProgress(MiniJson.ParseObject(Sample));
+                foreach (byte[] bytes in new[] { Encoding.UTF8.GetBytes(Sample), File.ReadAllBytes(MainPath(dir)) })
+                {
+                    Assert.IsNotNull(MiniJson.ParseObject(Encoding.UTF8.GetString(bytes)));
+                    for (int n = 0; n < bytes.Length; n++) AssertFormatError(Encoding.UTF8.GetString(bytes, 0, n));
+                }
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [TestCase(null)]
+        [TestCase("{")]
+        [TestCase("[")]
+        [TestCase("\"abc")]
+        [TestCase("\"abc\\")]
+        [TestCase("\"\\u00")]
+        [TestCase("\"\\uZZZZ\"")]
+        [TestCase("\"\\u-123\"")]
+        [TestCase("{\"a\"")]
+        [TestCase("-")]
+        public void Parse_Malformed_ThrowsFormatException(string json) => AssertFormatError(json);
+
+        [TestCase("{")]
+        [TestCase("{\"kind\":\"progress\",\"data\":{\"n\":\"\\u00")]
+        public void TruncatedMain_RecoversFromTemp_AndIsBackedUp(string truncated)
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutProgress(Progress(3));
+                File.Copy(MainPath(dir), MainPath(dir) + ".tmp");
+                File.WriteAllText(MainPath(dir), truncated);
+
+                Assert.IsTrue(store.BackupCorruptMain(Key));
+                Assert.AreEqual(truncated, File.ReadAllText(MainPath(dir) + ".bak"));
+                Assert.AreEqual(3d, store.GetProgress().Num("n"));
+                Assert.IsFalse(File.Exists(MainPath(dir) + ".tmp"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void TruncatedMain_WithoutTemp_ReadsNull()
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                File.WriteAllText(MainPath(dir), "{\"kind\":");
+                Assert.IsNull(store.Read(Key));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void Overwrite_KeepsExistingBackup_AndLeavesNoSideFiles()
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutProgress(Progress(1));
+                File.WriteAllText(MainPath(dir) + ".bak", "kept");
+                store.PutProgress(Progress(2));
+                Assert.AreEqual(2d, store.GetProgress().Num("n"));
+                Assert.AreEqual("kept", File.ReadAllText(MainPath(dir) + ".bak"));
+                Assert.AreEqual(2, Directory.GetFiles(dir).Length);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void FailedRename_RestoresTheOldCopy()
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutProgress(Progress(1));
+                store.Move = (from, to) =>
+                {
+                    if (from.EndsWith(".tmp", StringComparison.Ordinal)) throw new IOException("rename failed");
+                    File.Move(from, to);
+                };
+                Assert.Throws<SaveException>(() => store.PutProgress(Progress(2)));
+                Assert.IsTrue(File.Exists(MainPath(dir)));
+                Assert.AreEqual(1d, store.GetProgress().Num("n"));
+                Assert.AreEqual(1, Directory.GetFiles(dir).Length);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void FailedRenameAndRestore_KeepsAReadableTemp()
+        {
+            string dir = TempDir();
+            try
+            {
+                var store = new NativeStore(dir, () => 5, () => 0.5);
+                store.PutProgress(Progress(1));
+                store.Move = (from, to) =>
+                {
+                    if (to == MainPath(dir)) throw new IOException("rename failed");
+                    File.Move(from, to);
+                };
+                Assert.Throws<SaveException>(() => store.PutProgress(Progress(2)));
+                Assert.IsTrue(File.Exists(MainPath(dir) + ".tmp"));
+                Assert.AreEqual(2d, store.GetProgress().Num("n"));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        static void AssertFormatError(string json)
+        {
+            try { MiniJson.Parse(json); }
+            catch (FormatException) { return; }
+            catch (Exception e) { Assert.Fail(e.GetType().Name + " for: " + json); }
+            Assert.Fail("parsed: " + json);
+        }
+
+        static JsonObject Progress(double n)
+        {
+            var o = new JsonObject();
+            o.Add("n", n);
+            return o;
+        }
+
+        static string TempDir()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "kh-robust-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        static string MainPath(string dir) => Path.Combine(dir, Key + ".json");
+    }
+}
