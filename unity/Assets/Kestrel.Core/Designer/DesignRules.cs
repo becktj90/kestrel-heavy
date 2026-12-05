@@ -276,10 +276,12 @@ namespace Kestrel.Core.Designer
                 var risk = flight.risks[i];
                 if (risk == null || risk.level != "red") continue;
                 int? index = risk.stage >= 0 ? (int?)risk.stage : null;
-                warnings.Add(Issue("risk-" + risk.kind, string.IsNullOrEmpty(risk.tab) ? "stages" : risk.tab,
+                var red = Issue("risk-" + risk.kind, string.IsNullOrEmpty(risk.tab) ? "stages" : risk.tab,
                     string.IsNullOrEmpty(risk.engineer) ? risk.kind : risk.engineer,
                     ShownText.Plain(risk.kind, risk.kid, risk.engineer),
-                    index, risk.field));
+                    index, risk.field);
+                red.stop = true; // B-10: the predicted flight fails here, so Simple must not read "ready to fly".
+                warnings.Add(red);
             }
         }
 

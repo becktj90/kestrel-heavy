@@ -15,6 +15,9 @@ namespace Kestrel.Core.Designer
     {
         public string code, tab, msg, kid, field;
         public int? index;
+        /// <summary>The flight will fail for certain (a red predicted failure, or Δv short of the goal). Simple shows it
+        /// as its one stop instead of "ready to fly" (audit B-10). Warnings stay warnings: launch is not disabled.</summary>
+        public bool stop;
     }
 
     public sealed class EngineeringReport
@@ -72,9 +75,13 @@ namespace Kestrel.Core.Designer
                 if (r.stages.Count > 1 && r.stages[r.stages.Count - 1].deltaV < Lim.weakUpperDvFraction * r.totalDeltaV)
                     warnings.Add(Iss("weak-upper-dv", "propellants", "The top stage does little of the work. More upper-stage propellant usually pays off."));
                 if (r.margin < Lim.minMargin)
-                    warnings.Add(Iss("dv-margin", "propellants", r.margin < 0
+                {
+                    var dv = Iss("dv-margin", "propellants", r.margin < 0
                         ? $"About {Fmt(-r.margin * r.required, 0)} m/s short of {r.orbitLabel}. Try more propellant, a lighter payload, or a higher-Isp upper stage."
-                        : $"Only {Fmt(r.margin * 100, 0)}% \u0394v margin for {r.orbitLabel}. A little more propellant gives breathing room."));
+                        : $"Only {Fmt(r.margin * 100, 0)}% \u0394v margin for {r.orbitLabel}. A little more propellant gives breathing room.");
+                    dv.stop = r.margin < 0;
+                    warnings.Add(dv);
+                }
                 bool landingFuel = false;
                 foreach (JsonObject s in stages) if (s.Num("landingPropMass") > 0) landingFuel = true;
                 var landing = design.Obj("landing");

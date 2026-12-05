@@ -6,7 +6,7 @@ Re-scored on `main` `1a69b7c1`. Full writeup: [`rerun-2026-11-10/RESCORE.md`](re
 
 **Closed on this pass:** B-02 (payload min 10 kg; KH-3 launches), B-04 (one `PayloadFit` rule; `missions fit` clean on KH-1…20), B-06 (cryo named on Starter), B-09 (Hangar landing-fuel control), M-30 (fairing jettison altitude wired). B-01 and B-03 were already Fixed.
 
-**Still Open (product):** B-05, B-07; B-10 for the Experience *simple* layer only (Starter badge is honest). Remaining Majors/Minors not re-scored stay Open.
+**Still Open (product):** B-05, B-07. B-10's Simple stop (#571) only covers failures the designer predicts, so it stays partial until B-05 runs the failure model the same way everywhere. Remaining Majors/Minors not re-scored stay Open.
 
 **Harness vs game:** verdict t600 counts match the 2026-11-09 rerun (131 `BATCH_PASS_LIVE_FAIL`, 155 `LIVE_TIMEOUT`) because that profile still cuts at t=600. `out2500` drops those to 82 and 3. Shipping FlightDriver is B-01/B-03, not this profile.
 
@@ -76,7 +76,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 | B-07 | Blocker | Failure model | All | More than 9 engines with no heat shield fail on base heating; no rule and no heat-shield control | Open |
 | B-08 | Blocker | Failure model | All | Unguided solids exempt from max-Q in the designer, not in flight | **Fixed** (exemption removed from Validate and DesignRules; `UnguidedSolid_MaxQ_AgreesWithTheFailureMonitor`; #569) |
 | B-09 | Blocker | Designer | KH-10, KH-19 | No control for booster landing fuel (boosters-must-land missions unwinnable from the designer) | **Fixed** (Hangar landing-fuel stepper + reserve checks; 2026-11-10) |
-| B-10 | Blocker | Designer | All | Simple layer says "This design is ready to fly." on 217 designs that fail 0/5 | Open (Starter badge honest; Experience simple layer still Ready on 228 fail-0/5 harness rows) |
+| B-10 | Blocker | Designer | All | Simple layer says "This design is ready to fly." on 217 designs that fail 0/5 | Fixed (#571): Simple shows one plain stop on a red predicted failure, base heating or Δv short; designs the designer cannot predict (B-05) still read Ready |
 | M-01 | Major | Scoring | KH-7, 9, 10, 15, 17–20 | Ellipse and C3 missions pass on on-paper Δv, not flown Δv | Open |
 | M-02 | Major | Scoring | All | Hidden pass conditions (exact payload mass, fit, budget, gentle tier); debrief gives the wrong reason | Open |
 | M-03 | Major | Economy | All, contracts | Mission budgets and rewards about 1000× the real costs | Open |
@@ -321,6 +321,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 - **Fix:** Simple must show a single plain-language stop when a red predicted failure, a fit failure or a mission requirement will fail the flight.
 - **Sources:** D-VER-05.
 - **Confidence:** run.
+- **Status:** Fixed for predicted failures (#571). `Experience.Present` on Simple shows one plain stop (`Experience.StopsFlight`: red `risk-*`, `base-heat`, or `dv-margin` short of the goal) instead of "ready to fly". Payload-fit failures were already blocks. Launch stays enabled. Pinned by `SimpleStopTests` (the lander repro scores 0/5 in FlightBatch). Follow-up: an untouched template does not engage the failure model in the designer (B-05), so it still reads Ready while the batch scores it 0/5.
 
 ## Major
 

@@ -2,6 +2,14 @@
 // Simple is the default. Standard unlocks after the first orbit. Engineer is a Settings toggle.
 export const LAYERS = Object.freeze(['simple', 'standard', 'engineer']);
 
+const SHORT_STOP = 'Not enough speed for this trip. Add fuel, or lighten the cargo.';
+const PLAIN_STOP = "This rocket won't make it yet. Turn on Engineer in Settings to see why, or try Make it fly.";
+
+/** A warning that means the flight will fail for certain (audit B-10; mirrors C# Experience.StopsFlight). */
+export function stopsFlight(w) {
+  return !!w && (w.stop === true || (typeof w.code === 'string' && (w.code.startsWith('risk-') || w.code === 'base-heat')));
+}
+
 const KID_SCHEMA = 'Some of these numbers are outside what the shop can build. Try Make it fly, or turn on Engineer in Settings to see the details.';
 
 export function resolveLayer({ orbitsCompleted = 0, engineerEnabled = false, layer } = {}) {
@@ -37,10 +45,15 @@ export function present(report, layer) {
       ? [{ code: 'schema', tab: 'stages', msg: KID_SCHEMA }]
       : nonSchema;
   }
-  if (layer === 'simple') warnings = [];
+  let stop = null;
+  if (layer === 'simple') {
+    // B-10: never "ready to fly" over a flight that will fail; show one plain stop instead.
+    stop = warnings.find(stopsFlight) || null;
+    warnings = stop ? [{ ...stop, msg: stop.kid || (stop.code === 'dv-margin' ? SHORT_STOP : PLAIN_STOP) }] : [];
+  }
   const next = shown[0]?.msg || warnings[0]?.msg || 'This design is ready to fly.';
   return {
-    layer, ok: !!report.ok, blocks: shown, warnings, next,
+    layer, ok: !!report.ok, blocks: shown, warnings, next, stop: !!stop,
     showTune: layer === 'engineer', showSchemaText: layer === 'engineer', makeItFly: true,
   };
 }
