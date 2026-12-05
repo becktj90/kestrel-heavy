@@ -473,7 +473,7 @@ namespace Kestrel.Core.Hangar
             var legs = d.Obj("legs");
             bool stale = landing.ContainsKey("legsKind");
             if (from == want && armed && legs != null && legs.Str("kind") == want && !stale) return Edit.None;
-            if (stale) landing.Remove("legsKind");
+            if (stale) Remove(landing, "legsKind");
             Set(landing, "legs", true);
             if (legs == null) { legs = new JsonObject(); Set(d, "legs", legs); }
             Set(legs, "kind", want);

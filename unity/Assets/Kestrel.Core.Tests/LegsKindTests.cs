@@ -73,6 +73,9 @@ namespace Kestrel.Core.Tests
             Assert.IsTrue(edit.changed, "moves the stale key");
             Assert.AreEqual("heavy", old.Obj("legs").Str("kind"));
             Assert.IsFalse(old.Obj("landing").ContainsKey("legsKind"));
+            CollectionAssert.DoesNotContain(old.Obj("landing").Order, "legsKind", "gone from the key order too");
+            Assert.DoesNotThrow(() => JsonWriter.Stringify(old), "the edited save still serializes");
+            Assert.DoesNotThrow(() => JsonMut.CloneObject(old), "and clones (HangarSession.Apply snapshots it)");
             Assert.IsFalse(HangarEditor.SetLegsKind(old, "heavy").changed, "nothing left to change");
         }
     }
