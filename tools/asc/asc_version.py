@@ -11,7 +11,7 @@ Never submits for review, never attaches a build to the version, never touches s
 import json, os, re, sys, urllib.parse
 
 sys.path.insert(0, os.path.dirname(__file__))
-from asc_listing import CFG, BANNED, find_app, get, all_pages, req, show  # noqa: E402
+from asc_listing import CFG, BANNED, EDITABLE, find_app, get, all_pages, req, show  # noqa: E402
 
 VERSION = "2.1.0"
 LOCALE = CFG["locale"]
@@ -39,13 +39,24 @@ def lint():
 
 
 def versions(app_id):
-    return get(f"/v1/apps/{app_id}/appStoreVersions", **{"filter[platform]": "IOS", "limit": 20})["data"]
+    data, _ = all_pages(f"/v1/apps/{app_id}/appStoreVersions", **{"filter[platform]": "IOS", "limit": 200})
+    return data
+
+
+def v_state(v):
+    a = v["attributes"]
+    return a.get("appStoreState") or a.get("appVersionState")
 
 
 def v_row(v):
     a = v["attributes"]
-    return {"id": v["id"], "version": a["versionString"], "state": a.get("appStoreState"), "releaseType": a.get("releaseType"),
+    return {"id": v["id"], "version": a["versionString"], "state": v_state(v), "releaseType": a.get("releaseType"),
             "copyright": a.get("copyright")}
+
+
+def beta_groups_for(build_id):
+    data, _ = all_pages("/v1/betaGroups", **{"filter[builds]": build_id, "limit": 200})
+    return data
 
 
 def builds_for(app_id):
@@ -68,7 +79,7 @@ def read(app):
         a = b["attributes"]
         d = get(f"/v1/builds/{b['id']}/buildBetaDetail")["data"]["attributes"]
         loc = get(f"/v1/builds/{b['id']}/betaBuildLocalizations")["data"]
-        groups = get(f"/v1/builds/{b['id']}/betaGroups")["data"]
+        groups = beta_groups_for(b["id"])
         rows.append({"build": a["version"], "uploaded": a.get("uploadedDate"), "processing": a["processingState"],
                      "expired": a.get("expired"), "usesNonExemptEncryption": a.get("usesNonExemptEncryption"),
                      "internalState": d.get("internalBuildState"), "externalState": d.get("externalBuildState"),
@@ -81,11 +92,11 @@ def create(app):
     vs = versions(app["id"])
     existing = next((v for v in vs if v["attributes"]["versionString"] == VERSION), None)
     if existing is None:
-        other = [v for v in vs if v["attributes"].get("appStoreState") in {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED",
-                                                                            "METADATA_REJECTED", "WAITING_FOR_REVIEW", "IN_REVIEW"}]
+        other = [v for v in vs if v_state(v) in {"PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED",
+                                                  "METADATA_REJECTED", "WAITING_FOR_REVIEW", "IN_REVIEW"}]
         if other:
             raise SystemExit("another version is already open; not creating a second: " + json.dumps([v_row(v) for v in other]))
-        live = next((v for v in vs if v["attributes"].get("appStoreState") == "READY_FOR_SALE"), None)
+        live = next((v for v in vs if v_state(v) == "READY_FOR_SALE"), None)
         attrs = {"platform": "IOS", "versionString": VERSION, "releaseType": "MANUAL"}
         if live and live["attributes"].get("copyright"):
             attrs["copyright"] = live["attributes"]["copyright"]
@@ -94,6 +105,14 @@ def create(app):
         print("created", json.dumps(v_row(existing)), flush=True)
     else:
         print("version already exists", json.dumps(v_row(existing)), flush=True)
+    state = v_state(existing)
+    if state not in EDITABLE:
+        raise SystemExit(f"{VERSION} is {state}; not updating a non-editable version: " + json.dumps(v_row(existing)))
+    if existing["attributes"].get("releaseType") != "MANUAL":
+        req("PATCH", f"/v1/appStoreVersions/{existing['id']}",
+            {"data": {"type": "appStoreVersions", "id": existing["id"], "attributes": {"releaseType": "MANUAL"}}})
+        existing["attributes"]["releaseType"] = "MANUAL"
+        print("releaseType set to MANUAL", json.dumps(v_row(existing)), flush=True)
     locs = get(f"/v1/appStoreVersions/{existing['id']}/appStoreVersionLocalizations")["data"]
     loc = next((l for l in locs if l["attributes"]["locale"] == LOCALE), None)
     if loc:
@@ -111,9 +130,11 @@ def testnotes(app):
     bs = builds_for(app["id"])
     if not bs:
         raise SystemExit(f"no {VERSION} build visible in App Store Connect yet")
-    for b in bs:
-        if b["attributes"]["processingState"] != "VALID":
-            continue
+    valid = [b for b in bs if b["attributes"]["processingState"] == "VALID"]
+    if not valid:
+        states = [f"{b['attributes'].get('version')}:{b['attributes']['processingState']}" for b in bs]
+        raise SystemExit(f"no VALID {VERSION} build yet ({', '.join(states)}); retry after processing finishes")
+    for b in valid:
         locs = get(f"/v1/builds/{b['id']}/betaBuildLocalizations")["data"]
         loc = next((l for l in locs if l["attributes"]["locale"] == LOCALE), None)
         if loc:
