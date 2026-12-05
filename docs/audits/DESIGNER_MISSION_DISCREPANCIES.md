@@ -96,7 +96,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 | M-17 | Major | Designer | All | Legs light/heavy chip writes `landing.legsKind`; physics reads `legs.kind` | Open |
 | M-18 | Major | Designer | All | Tank Pressure knob cuts stage dry mass about 13× on first touch | Open |
 | M-19 | Major | Designer | All | Guidance steppers show defaults the sim doesn't use; clamps differ from limits; no turnShape control | Open |
-| M-20 | Major | Economy | Landing missions | Landing propellant priced twice | Open |
+| M-20 | Major | Economy | Landing missions | Landing propellant priced twice | Fixed (#574) |
 | M-21 | Major | Economy | All | Cost ignores chamber pressure, nozzle, tune, fins, insulation | Open |
 | M-22 | Major | Physics | KH-5, 10, 14, 19 | Crossfeed has no performance effect | Open |
 | M-23 | Major | Physics | All | Fins weigh nothing, cost nothing, aren't drawn; count and size don't change drag | Open |
@@ -542,6 +542,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 - **Fix:** price `propMass` only.
 - **Sources:** D-OPT-10.
 - **Confidence:** run.
+- **Status:** Fixed (#574). `CostModel.PriceDesign` and `web/js/economy/costModel.js` price `propMass` once. Goldens in `data/golden/economy.json` and `designer-validate.json` drop by the double-counted landing propellant (about 0.02% of recurring on the affected presets). Pinned by `EconomyBalanceTests.LandingReserve_DoesNotChargeThePropellantTwice` and the matching Node test.
 
 ### M-21 · Cost ignores performance options
 - **Missions:** all.
