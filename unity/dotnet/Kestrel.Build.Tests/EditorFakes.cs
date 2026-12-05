@@ -11,10 +11,12 @@ namespace UnityEditor.Build.Reporting {
 namespace UnityEditor {
     public enum BuildTarget { iOS, Standalone }
     public enum BuildOptions { None }
-    public struct BuildPlayerOptions { public string[] scenes; public string locationPathName; public BuildTarget target; public BuildOptions options; }
+    public struct BuildPlayerOptions { public string[] scenes; public string locationPathName; public BuildTarget target; public BuildOptions options; public string[] extraScriptingDefines; }
+    public enum iOSSdkVersion { DeviceSDK, SimulatorSDK }
+    public enum AppleMobileArchitectureSimulator { X86_64, ARM64, Universal }
     public sealed class EditorBuildSettingsScene { public string path; public bool enabled; public EditorBuildSettingsScene(string p, bool e) { path=p; enabled=e; } }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes; }
-    public static class PlayerSettings { public static class iOS { public static string buildNumber; public static string appleDeveloperTeamID; } }
+    public static class PlayerSettings { public static class iOS { public static string buildNumber; public static string appleDeveloperTeamID; public static iOSSdkVersion sdkVersion; public static AppleMobileArchitectureSimulator simulatorSdkArchitecture; } }
     public static class EditorApplication { public static int ExitCode; public static void Exit(int value) { ExitCode=value; } }
     public static class BuildPipeline {
         public static int Calls; public static BuildPlayerOptions LastOptions;

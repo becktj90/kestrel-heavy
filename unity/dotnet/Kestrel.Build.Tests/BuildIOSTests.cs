@@ -68,4 +68,19 @@ public class BuildIOSTests
         Assert.That(PlayerSettings.iOS.buildNumber,Is.EqualTo("101"));
         Assert.That(EditorApplication.ExitCode,Is.EqualTo(exitCode));
     }
+    [Test] public void ShippingBuildHasNoDebugUnlockDefine() {
+        BuildScript.BuildIOS();
+        var defines=BuildPipeline.LastOptions.extraScriptingDefines ?? Array.Empty<string>();
+        Assert.That(defines,Is.Empty);
+        Assert.That(defines,Does.Not.Contain("KH_DEBUG_UNLOCK"));
+    }
+    [Test] public void SimulatorBuildAddsDebugUnlockDefine_AndRestoresSdk() {
+        PlayerSettings.iOS.sdkVersion=iOSSdkVersion.DeviceSDK;
+        BuildScript.BuildIOSSimulator();
+        Assert.That(BuildPipeline.Calls,Is.EqualTo(1));
+        Assert.That(BuildPipeline.LastOptions.extraScriptingDefines,Is.EqualTo(new[] { "KH_DEBUG_UNLOCK" }));
+        Assert.That(BuildPipeline.LastOptions.target,Is.EqualTo(BuildTarget.iOS));
+        Assert.That(PlayerSettings.iOS.sdkVersion,Is.EqualTo(iOSSdkVersion.DeviceSDK));
+        Assert.That(EditorApplication.ExitCode,Is.EqualTo(0));
+    }
 }

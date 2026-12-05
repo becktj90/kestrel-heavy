@@ -23,6 +23,10 @@ npm run pack:ios         # refresh the legacy Phaser pack in ios/KestrelHeavy/Ga
 
 The store build is the Unity project in `unity/` (portrait only, version 2.0.0, `com.beckify.kestrelheavy`). Unity CI is `.github/workflows/unity.yml` (EditMode, PlayMode, iOS export compile-check). Core tests without the Editor are `.github/workflows/core-dotnet.yml`.
 
+### QA launch args: start at a later mission
+
+For QA on fresh installs (e.g. Revyl cloud simulators), `-khStartMission KH-17` (also `-khStartMission=KH-17`, `kh-17`, `17` or `m17`) clears KH-1..KH-16 at launch as free passes, so the bank, part unlocks and credits match a played career, and opens KH-17. `-khUnlockAll` opens KH-20. It never lowers progress (a career already at or past the target is left alone) and logs one `[Kestrel] debug unlock: ...` line. The hook (`Kestrel.Game/Shell/DebugMissionUnlockBoot.cs`) only exists in the editor, development builds and the iOS Simulator export (`BuildScript.BuildIOSSimulator` adds `KH_DEBUG_UNLOCK` for that build only). The App Store/TestFlight export (`BuildIOS`) does not contain it.
+
 ## Releasing to beckify.com
 
 beckify vendors `web/` at a git tag. Tag a release here (`git tag web-vN && git push --tags`), then in beckify run
