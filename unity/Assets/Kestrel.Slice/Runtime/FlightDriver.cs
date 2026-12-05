@@ -601,7 +601,7 @@ namespace Kestrel.Slice
         public void EnsureReportReady(double unscaledTime)
         {
             // A burn nobody ticks must not hold the card. Pumped PlayMode advances it in Advance(), like the coast.
-            if (!CaptureClock) Departure.Watch(unscaledTime);
+            if (!CaptureClock) Departure.Watch(unscaledTime, RecoveryLog.Active);
             if (Coasting)
             {
                 // Pumped PlayMode (CaptureClock) advances CoastWall in Advance(); wall clock does not track it.

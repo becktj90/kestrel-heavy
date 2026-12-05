@@ -423,6 +423,22 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void Show_AWaitingBurnNobodyTicks_IsReleasedOnceTheBoosterIsDown()
+        {
+            var show = new DepartureBurnShow();
+            show.Arm(Gto(3000), false);
+            double t = 100;
+            // The booster is still flying: the wait is legitimate and the watchdog does not count it.
+            for (int i = 0; i < 200; i++) { show.Watch(t, true); t += 0.25; }
+            Assert.AreEqual(DepartureShowPhase.Waiting, show.Phase);
+            Assert.IsTrue(show.HoldsReport);
+            // The booster is down but the driver never ticks again: the watchdog releases the card.
+            for (int i = 0; i < 100 && show.HoldsReport; i++) { show.Watch(t, false); t += 0.25; }
+            Assert.AreEqual("watchdog", show.End);
+            Assert.IsFalse(show.HoldsReport);
+        }
+
+        [Test]
         public void Show_BannersFollowTheMission()
         {
             var show = new DepartureBurnShow();

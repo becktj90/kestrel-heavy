@@ -78,12 +78,14 @@ namespace Kestrel.Core.Flight
         }
 
         /// <summary>
-        /// Failsafe for a show nobody ticks (a disabled driver): counts real time while it plays, a hitch as one capped
-        /// step, and ends it well after it should have finished, so the report can never be held forever.
+        /// Failsafe for a show nobody ticks (a disabled driver): counts real time while it plays, or while it waits with
+        /// nothing blocking it (<paramref name="blocked"/>: the booster still flying), a hitch as one capped step, and ends
+        /// it well after it should have finished, so the report can never be held forever.
         /// </summary>
-        public void Watch(double unscaledTime)
+        public void Watch(double unscaledTime, bool blocked = false)
         {
-            if (!Playing) { watchMark = double.NaN; watched = 0; return; }
+            bool stalled = Playing || (Phase == DepartureShowPhase.Waiting && !blocked);
+            if (!stalled) { watchMark = double.NaN; watched = 0; return; }
             watched += OrbitCoast.WatchdogCredit(watchMark, unscaledTime, out watchMark);
             if (watched >= WallSeconds + 2) Finish("watchdog");
         }
