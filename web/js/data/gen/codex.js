@@ -57,7 +57,7 @@ export default {
       "id": "max-q",
       "title": "Max-Q",
       "kid": "Max-Q is the hardest push from the air. The rocket is already fast, and the air is still thick. The designer warns above 45 kPa. That warning does not block the launch.",
-      "engineer": "Dynamic pressure is Aero.DynamicPressure: one half times density times speed relative to the air, squared. Headless and Ascent3Dof keep the peak. maxQKPa.warnAbove is 45. DesignRules files maxq-high as a warning, not a block, and it skips an unguided solid. Drag force is that pressure times Cd(Mach) times area. Cd holds its low-speed value up to Mach 0.8, rises to twice that value at Mach 1.1 (Aero.CdMach, PEAK_FACTOR 2), then falls as Mach climbs.",
+      "engineer": "Dynamic pressure is Aero.DynamicPressure: one half times density times speed relative to the air, squared. Headless and Ascent3Dof keep the peak. maxQKPa.warnAbove is 45. DesignRules files maxq-high as a warning, not a block, for every rocket, unguided solids included. Drag force is that pressure times Cd(Mach) times area. Cd holds its low-speed value up to Mach 0.8, rises to twice that value at Mach 1.1 (Aero.CdMach, PEAK_FACTOR 2), then falls as Mach climbs.",
       "sources": [
         "Aero.DynamicPressure",
         "Aero.CdMach",

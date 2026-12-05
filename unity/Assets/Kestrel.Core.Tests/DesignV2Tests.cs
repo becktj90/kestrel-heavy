@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Kestrel.Core.Data;
 using Kestrel.Core.Designer;
+using Kestrel.Core.Flight;
 using Kestrel.Core.Json;
 using Kestrel.Core.Save;
 using Kestrel.Core.Vehicle;
@@ -265,7 +266,7 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
-        public void MaxQ_IsWarnOnly_AndSkipsUnguidedSolids()
+        public void MaxQ_IsWarnOnly_AndCoversUnguidedSolids()
         {
             var design = VehicleJson("straight");
             NoteReference(design, 46000, 1);
@@ -285,8 +286,8 @@ namespace Kestrel.Core.Tests
             JsonMut.Set(s0, "propellant", "solid-apcp");
             JsonMut.Set(s0, "engine", "srm-small");
             NoteReference(solid, 80000, 1);
-            Assert.IsNull(Find(Report(solid).warnings, "maxq-high"));
-            Assert.IsNull(Find(Report(solid).blocks, "maxq-high"));
+            Assert.IsNotNull(Find(Report(solid).warnings, "maxq-high"), "B-08: an unguided solid is not exempt from max-Q");
+            Assert.IsNull(Find(Report(solid).blocks, "maxq-high"), "max-Q still never blocks");
 
             var quiet = VehicleJson("straight");
             JsonMut.Set(quiet, "name", "Under q");
@@ -403,13 +404,43 @@ namespace Kestrel.Core.Tests
             JsonMut.Set(booster, "propellant", "solid-apcp");
             JsonMut.Set(booster, "engine", "srm-small");
             var mixedDesign = Design.FromJson(mixed);
-            Assert.IsTrue(DesignRules.UnguidedSolid(Golden.Catalog, mixedDesign), "a liquid upper does not remove the stage-1 solid exemption");
+            Assert.IsTrue(DesignRules.UnguidedSolid(Golden.Catalog, mixedDesign), "a liquid upper does not change a stage-1 unguided solid");
             Assert.IsFalse(DesignRules.PadSteered(Golden.Catalog, mixedDesign));
             NoteReference(mixed, 80000, 1);
             var mixedReport = Report(mixed);
             Assert.IsNotNull(mixedReport.readout);
-            Assert.IsNull(Find(mixedReport.warnings, "maxq-high"));
+            Assert.IsNotNull(Find(mixedReport.warnings, "maxq-high"), "B-08: no unguided-solid max-Q exemption");
             Assert.IsNull(Find(mixedReport.blocks, "maxq-high"));
+        }
+
+        /// <summary>B-08: the designer and the flight's failure monitor apply max-Q to an unguided solid the same way.
+        /// The audit's repro was a stage-1 unguided solid (srm-small, gimbal 0) that read READY with no warning in
+        /// Standard yet broke up on structural max-Q in every FlightBatch run. Whenever the reference ascent peaks
+        /// over the structural q limit the monitor breaks it, so the designer must name max-Q.</summary>
+        [Test]
+        public void UnguidedSolid_MaxQ_AgreesWithTheFailureMonitor()
+        {
+            var solid = VehicleJson("straight");
+            JsonMut.Set(solid, "name", "Solid q agreement");
+            var s0 = (JsonObject)solid.Arr("stages")[0];
+            JsonMut.Set(s0, "propellant", "solid-apcp");
+            JsonMut.Set(s0, "engine", "srm-small");
+            var cat = Golden.Catalog;
+            var parsed = Design.FromJson(solid);
+            Assert.IsTrue(DesignRules.UnguidedSolid(cat, parsed), "stage 1 is an unguided solid");
+
+            double qLim = FailureMonitor.StructuralQLimPa(cat, parsed);
+            Assert.Greater(qLim, 0, "the stack has a structural q limit");
+            double warnPa = Validate.MaxQWarnKPa * 1000;
+            // A peak over both the warn line and the structural limit: the monitor breaks it, so the designer warns.
+            double over = Math.Max(qLim, warnPa) * 1.1;
+            var design = JsonMut.CloneObject(solid);
+            NoteReference(design, over, 1);
+            var report = Report(design);
+            Assert.IsNotNull(Find(report.warnings, "maxq-high"), "the designer names max-Q where the flight would break");
+            Assert.IsNull(Find(report.blocks, "maxq-high"), "max-Q stays a warning");
+            var standard = Experience.Present(report, "standard");
+            Assert.IsNotNull(Find(standard.warnings, "maxq-high"), "Standard shows the max-Q warning on an unguided solid");
         }
 
         [Test]
