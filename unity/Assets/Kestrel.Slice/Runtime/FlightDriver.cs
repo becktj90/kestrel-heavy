@@ -243,6 +243,7 @@ namespace Kestrel.Slice
             Sim = new AscentSim(stages, opts);
             directed = new DirectedFlight(Sim, Decisions, opts);
             BindCinematicSink();
+            FlightVoice.NewFlight();
             CinematicSink.VehicleRadiusM = Kestrel.Kit.FlightSinkMath.VehicleRadiusM(WidestDiameterM(d));
             Running = true;
             Held = false; // a new ascent must not inherit a pause Hold (frozen hop, no report)
@@ -381,6 +382,7 @@ namespace Kestrel.Slice
                 }
                 Running = false;
                 Result = pending;
+                if (Lost) FlightVoice.Say(FlightVoice.Moment.Lost, "Vehicle lost. " + FlightDebrief.TitleOf(Result.failure.kind) + ".");
             }
             PumpEvents();
             // DECISIONS #89: the design's max-Q throttle law engaging / releasing (real sim transitions, AscentDirector).
@@ -462,8 +464,16 @@ namespace Kestrel.Slice
             return false;
         }
 
+        void AnnounceLiftoff()
+        {
+            if (Sim == null || FlightVoice.Said(FlightVoice.Moment.Liftoff)) return;
+            foreach (var e in Sim.Events)
+                if (e.type == "liftoff") { FlightVoice.Say(FlightVoice.Moment.Liftoff, "Liftoff."); return; }
+        }
+
         void PumpEvents()
         {
+            AnnounceLiftoff();
             if (Sink == null || Sim == null) return;
             var ev = Sim.Events;
             var staged = Sink as IFlightStageSink;

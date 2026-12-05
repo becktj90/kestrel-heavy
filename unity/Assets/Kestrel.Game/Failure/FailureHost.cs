@@ -595,6 +595,11 @@ namespace Kestrel.Game.Failure
             Card = ReportView.Build(shown, log, frame, reduce, () => { reveal(); FixField.Apply(ui, FixField.For(kind)); }, debrief, actions, test);
             Card.userData = this;
             ReportCardChrome.Present(ui, Card, upp, top, bottom);
+            string headline = test != null ? debrief.TestCard.Title
+                : RewardsCard.IsPass(shown, debrief) ? "Mission complete"
+                : debrief != null ? debrief.CauseTitle
+                : FlightDebrief.TitleOf(shown != null ? shown.kind : null);
+            FlightVoice.Say(FlightVoice.Moment.Report, "Flight report. " + (headline ?? "").TrimEnd('.', '!') + ".");
             if (ui.layout.width <= 1f)
             {
                 var sheet = ui;
