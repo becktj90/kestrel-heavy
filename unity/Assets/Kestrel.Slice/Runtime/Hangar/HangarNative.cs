@@ -72,15 +72,15 @@ namespace Kestrel.Slice
     {
         public enum Moment { Liftoff, Lost, HandOver, Touchdown, Report }
 
-        /// <summary>A new announcement cuts off the one being spoken, so a report that opens this soon after the
-        /// touchdown call repeats that call ahead of its headline.</summary>
+        /// <summary>A new announcement cuts off the one being spoken, so a report that opens this soon after a
+        /// touchdown or loss call repeats that call ahead of its headline.</summary>
         const float CarrySeconds = 3f;
 
         static int said;
-        static string touchdown;
-        static float touchdownAt;
+        static string carry;
+        static float carryAt;
 
-        public static void NewFlight() { said = 0; touchdown = null; }
+        public static void NewFlight() { said = 0; carry = null; }
 
         public static bool Said(Moment m) => (said & (1 << (int)m)) != 0;
 
@@ -88,9 +88,9 @@ namespace Kestrel.Slice
         {
             if (Said(m) || string.IsNullOrEmpty(text)) return;
             said |= 1 << (int)m;
-            if (m == Moment.Touchdown) { touchdown = text; touchdownAt = Time.unscaledTime; }
-            else if (m == Moment.Report && touchdown != null && Time.unscaledTime - touchdownAt < CarrySeconds)
-                text = touchdown + " " + text;
+            if (m == Moment.Touchdown || m == Moment.Lost) { carry = text; carryAt = Time.unscaledTime; }
+            else if (m == Moment.Report && carry != null && Time.unscaledTime - carryAt < CarrySeconds)
+                text = carry + " " + text;
             HangarNative.Announce(text);
         }
     }

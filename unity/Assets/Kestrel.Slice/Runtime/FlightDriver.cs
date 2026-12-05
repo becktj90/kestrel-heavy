@@ -382,6 +382,9 @@ namespace Kestrel.Slice
                 }
                 Running = false;
                 Result = pending;
+                // Liftoff first: a skip that crosses liftoff and an early failure in one frame must not
+                // let the later Liftoff announcement interrupt Vehicle lost (Lost then cannot retry).
+                AnnounceLiftoff();
                 if (Lost) FlightVoice.Say(FlightVoice.Moment.Lost, "Vehicle lost. " + FlightDebrief.TitleOf(Result.failure.kind) + ".");
             }
             PumpEvents();
