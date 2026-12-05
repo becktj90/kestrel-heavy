@@ -1186,9 +1186,11 @@ namespace Kestrel.Slice
                 var target = skipping ? flight.SkipTarget : flight.NextSkipTarget;
                 // Hidden in slow-mo or while held (StartSkip would no-op there) — but never hidden mid-skip, so
                 // the tap-to-cancel is always there while one is running.
+                bool show = !prompt && flight.Running && !flight.Lost && target != StageSkipTarget.None
+                    && (skipping || (!flight.Held && Kestrel.Kit.CinematicEvents.PresentationScale == 1));
+                // The departure burn plays after the flight stops Running; its skip is the same button.
                 bool burn = flight.BurnPlaying;
-                bool show = burn || (!prompt && flight.Running && !flight.Lost && target != StageSkipTarget.None
-                    && (skipping || (!flight.Held && Kestrel.Kit.CinematicEvents.PresentationScale == 1)));
+                show = show || burn;
                 stageSkip.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 // Nothing left to auto-assist during the departure burn: the row is the skip.
                 if (assist != null)
