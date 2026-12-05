@@ -28,7 +28,9 @@ namespace Kestrel.Core.Tests
         public void HeavyLegs_ReachThePhysics()
         {
             var light = Stock();
+            JsonMut.Set(light.Obj("landing"), "legs", false); // the stock preset already has legs; start without
             Assert.IsTrue(HangarEditor.SetLegsKind(light, "light").changed, "arms legs on a design that had none");
+            Assert.IsTrue(light.Obj("landing").Bool("legs"), "SetLegsKind arms the legs");
             var heavy = JsonMut.CloneObject(light);
             var edit = HangarEditor.SetLegsKind(heavy, "heavy");
             Assert.IsTrue(edit.changed);
