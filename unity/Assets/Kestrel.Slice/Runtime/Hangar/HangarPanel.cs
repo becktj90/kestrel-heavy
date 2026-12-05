@@ -465,10 +465,14 @@ namespace Kestrel.Slice
         }
 
         // B-07: more than 9 engines on one stage or booster group burns the base without a heat shield.
+        // Always mounted and shown or hidden in place: a rebuild at 9 -> 10 engines would tear down a held stepper.
         void HeatShieldRow()
         {
-            if (!HangarEditor.ShowsHeatShield(D)) return;
-            content.Add(ui.Switch("Heat shield", "Keeps lots of engines from cooking the base", () => D.Bool("heatShield"), on => Do(d => HangarEditor.SetHeatShield(d, on)), refreshers));
+            var row = ui.Switch("Heat shield", "Keeps lots of engines from cooking the base", () => D.Bool("heatShield"), on => Do(d => HangarEditor.SetHeatShield(d, on)), refreshers);
+            content.Add(row);
+            void SyncShown() => row.style.display = HangarEditor.ShowsHeatShield(D) ? DisplayStyle.Flex : DisplayStyle.None;
+            SyncShown();
+            refreshers.Add(SyncShown);
         }
 
         void BuildRecovery()

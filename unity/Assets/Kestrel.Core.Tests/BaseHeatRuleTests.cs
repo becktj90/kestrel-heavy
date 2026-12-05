@@ -101,5 +101,28 @@ namespace Kestrel.Core.Tests
             Assert.IsTrue(json.Bool("heatShield"), result.Instruction);
             Assert.IsNull(Find(Validate.Engineering(Golden.Catalog, json), "base-heat"));
         }
+
+        [Test]
+        public void FixIt_ReFliesTheShieldedDesign_InsteadOfCarryingTheTruncatedAscent()
+        {
+            var cat = Golden.Catalog;
+            ReferenceAscent.Reset();
+            var json = Preset("super-heavy");
+            JsonMut.Set(json, "missionId", "kh-m4");
+            ReferenceAscent.Run(cat, json);
+            Assert.IsTrue(ReferenceAscent.TryGet(ReferenceAscent.CanonicalKey(cat, json), out ReferenceAscent.CachedFlight bare));
+            Assert.AreEqual("base-heating", bare.failure?.cause, "the cached ascent ended at base heating");
+
+            var check = new Kestrel.Core.Designer.Stepper.StepCheck { Code = "base-heat", Field = "heatShield" };
+            var result = Kestrel.Core.Designer.Stepper.StepperFix.Apply(cat, json, check);
+            Assert.IsTrue(json.Bool("heatShield"), result.Instruction);
+
+            ReferenceAscent.Run(cat, json);
+            Assert.IsTrue(ReferenceAscent.TryGet(ReferenceAscent.CanonicalKey(cat, json), out ReferenceAscent.CachedFlight shielded));
+            Assert.IsTrue(shielded.flown, "the shielded design was flown, not seeded from the old ascent: " + result.Instruction);
+            Assert.AreNotEqual("base-heating", shielded.failure?.cause, "no stale base-heating failure");
+            var fresh = ReferenceAscent.Simulate(cat, json);
+            Assert.AreEqual(fresh.maxQ, shielded.qPa, 1e-6, "the peak is the longer flight's, not the truncated one");
+        }
     }
 }
