@@ -54,7 +54,8 @@ namespace Kestrel.Core.Designer
                 // already knows (no fit, Δv short of the goal unless the hop reaches its apogee, a deterministic red
                 // prediction minus a tumble the gimbal holds), so its soft block is Simple's one plain stop. It reads the
                 // report's own readout, so a stale or missing ascent is "Checking", not a stop. Launch stays enabled.
-                var gate = LaunchGate.Evaluate(report, report.readout);
+                // Seeded random events are not certain, so the gate judges a copy of the readout without them.
+                var gate = LaunchGate.Evaluate(report, WithoutSeeded(report.readout));
                 if (gate.state == LaunchGateState.Blocked && !gate.hard) stop = gate;
                 warnings = new List<Issue>();
                 if (stop != null)
@@ -69,6 +70,21 @@ namespace Kestrel.Core.Designer
                 showTune = layer == "engineer", showSchemaText = layer == "engineer", makeItFly = true,
             };
         }
+
+        static QuickReadout WithoutSeeded(QuickReadout r)
+        {
+            if (r == null) return null;
+            var o = r.ShallowCopy();
+            // An overpressure row under the pressure cap (margin >= 0) is red only for the random hazard.
+            o.risks = r.risks?.FindAll(x => x == null || !Seeded(x.kind, x.margin >= 0));
+            var f = r.predictedFailure;
+            if (f != null && Seeded(f.kind, f.cause == "hazard")) o.predictedFailure = null;
+            return o;
+        }
+
+        static bool Seeded(string kind, bool hazardOnly) =>
+            kind == "engine-out" || kind == "bad-mixture" || kind == "separation-collision"
+            || (kind == "engine-overpressure" && hazardOnly);
 
         static List<Issue> Clone(List<Issue> src)
         {

@@ -68,6 +68,23 @@ namespace Kestrel.Core.Tests
             Assert.AreEqual("It flips.", Experience.Present(Report(weak), "simple").next, "real loss of control is still a stop");
             var seeded = Readout0(0.2, new FlightRisk { kind = "engine-out", level = "red", kid = "An engine quits.", odds = 0.1 });
             Assert.AreEqual(Experience.Ready, Experience.Present(Report(seeded), "simple").next, "a fair random event is not certain");
+            foreach (var kind in new[] { "engine-out", "separation-collision" })
+            {
+                var cached = Readout0(0.2, new FlightRisk { kind = kind, level = "red", kid = "Bad luck.", odds = 0.1 });
+                cached.predictedFailure = new FailureEvent { kind = kind, kid = "Bad luck." };
+                var p = Experience.Present(Report(cached), "simple");
+                Assert.AreEqual(Experience.Ready, p.next, kind + ": the cached seeded flight is not certain");
+                Assert.IsFalse(p.stop, kind);
+                Assert.IsNotNull(cached.predictedFailure, "the cached readout is not edited");
+                Assert.AreEqual(1, cached.risks.Count);
+            }
+            var masked = Readout0(0.2, Red("bad-mixture", "It sputters."), Red("thermal", "It overheats."));
+            Assert.AreEqual("It overheats.", Experience.Present(Report(masked), "simple").next, "a random row does not hide a certain one");
+            var certain = Readout0();
+            certain.predictedFailure = new FailureEvent { kind = "structural-maxq", kid = "It breaks." };
+            var stopped = Experience.Present(Report(certain), "simple");
+            Assert.IsTrue(stopped.stop, "a deterministic predicted failure is still a stop");
+            Assert.AreEqual("It breaks.", stopped.next);
         }
 
         [Test]
