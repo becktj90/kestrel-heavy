@@ -427,7 +427,7 @@ namespace Kestrel.Slice
                 (dir, key) => Do(d => HangarEditor.SetPropMass(d, p, HangarFormat.StepProp(HangarParts.Body(d, p)?.Num("propMass") ?? 0, dir)), key), End, k + ".prop", refreshers, null,
                 dir => HangarFormat.PropCanStep(Body(p)?.Num("propMass") ?? 0, dir)));
             content.Add(ui.Stepper("Tank length", () => HangarFormat.Metres(HangarEditor.TankLength(C, Body(p))), () => "Longer tank, more fuel",
-                (dir, key) => Do(d => HangarEditor.SetTankLength(C, d, p, HangarEditor.TankLength(C, HangarParts.Body(d, p)) + dir * 0.5), key), End, k + ".len", refreshers));
+                (dir, key) => Do(d => HangarEditor.SetTankLength(C, d, p, HangarEditor.TankLength(C, HangarParts.Body(d, p)) + dir * HangarEditor.TankLengthStepM), key), End, k + ".len", refreshers));
             content.Add(ui.Stepper("Width", () => HangarFormat.Metres(Body(p)?.Num("diameter") ?? 0), () => "Wider fits more engines",
                 (dir, key) => Do(d => HangarEditor.SetDiameter(d, p, (HangarParts.Body(d, p)?.Num("diameter") ?? 1) + dir * 0.1), key), End, k + ".dia", refreshers));
             var mats = new List<HangarUi.Choice>();

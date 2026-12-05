@@ -308,12 +308,30 @@ namespace Kestrel.Core.Hangar
             return volume / (1 + Ullage) * pr.bulkDensity;
         }
 
-        /// <summary>Stretch or shrink the tank. Sets the propellant that fills that length; width stays.</summary>
+        /// <summary>One press of the hangar's tank-length stepper.</summary>
+        public const double TankLengthStepM = 0.5;
+
+        /// <summary>The shortest tank the length stepper builds: the domes plus one step of barrel (audit M-25). Below the
+        /// dome allowance <see cref="PropMassForLength"/> is 0, which used to clamp to the 1 kg floor and empty the stage.</summary>
+        public static double MinTankLength(Catalog c, string propellantId, double diameter)
+        {
+            bool solid = c.PropellantById.TryGetValue(propellantId ?? "", out var pr) && pr.storability == "solid";
+            return (solid ? 0 : DomeLengthFactor * Math.Max(0, diameter)) + TankLengthStepM;
+        }
+
+        /// <summary>Stretch or shrink the tank. Sets the propellant that fills that length; width stays.
+        /// The length never goes below <see cref="MinTankLength"/>; a shrink on a tank already that short is a no-op.</summary>
         public static Edit SetTankLength(Catalog c, JsonObject d, PartRef p, double lengthM)
         {
             var s = Engined(d, p);
             if (s == null || double.IsNaN(lengthM)) return Edit.None;
             double before = TankLength(c, s);
+            double floor = MinTankLength(c, s.Str("propellant"), s.Num("diameter"));
+            if (lengthM < floor)
+            {
+                if (lengthM < before && before <= floor) return Edit.None; // already at the shortest tank: minus does nothing
+                lengthM = floor;
+            }
             double kg = PropMassForLength(c, s.Str("propellant"), s.Num("diameter"), lengthM);
             kg = Math.Round(Clamp(kg, Lim.propMassMin, Lim.propMassMax));
             double old = s.Num("propMass");
