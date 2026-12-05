@@ -46,6 +46,8 @@ namespace Kestrel.Core.Flight
         /// going through Landing to Down (the old one-shot Settle did); #79 only blocks when Landing was
         /// already open before Conclude started.</summary>
         bool concluding;
+        /// <summary>True while an automatic budgeted settle (Conclude) is in progress through Landing.</summary>
+        public bool Concluding => concluding;
 
         public BoosterFate Fate { get; private set; }
         public int CoreSerial { get; private set; }
