@@ -308,10 +308,27 @@ namespace Kestrel.Slice
             feelBase = feelNow;
         }
 
-        /// <summary>The iOS Reduce Motion switch can change while the game is in the background.</summary>
+        /// <summary>The iOS Reduce Motion switch can change while the game is in the background. Losing focus
+        /// (a call, the notification shade, an app switch) pauses a live flight or booster burn; resuming is the player's call.</summary>
         void OnApplicationFocus(bool focused)
         {
             if (focused) ApplyReduceMotion();
+            else PauseForBackground();
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) PauseForBackground();
+        }
+
+        void PauseForBackground()
+        {
+            if (chrome == null || chrome.Paused || flight == null) return;
+            if (ui != null && ui.Q(ReportView.RootName) != null) return;
+            // Same gate as the Escape key: a live ascent that is not in the climax coast.
+            if (flight.Running && flight.Result == null && !flight.Coasting) { SetFlightPaused(true); return; }
+            // The ascent is over but the player's landing burn is still open: hold only the booster (the driver must not Hold here).
+            if (recovery != null && recovery.BurnLive && !flight.Coasting) { recovery.Hold(true); chrome.Show(true); }
         }
 
         /// <summary>Reduce Motion: the in-game switch or the iOS setting, whichever is on.</summary>
@@ -1710,6 +1727,7 @@ namespace Kestrel.Slice
             // for Exit / Home; the coast and its handoff to the report continue underneath.
             bool hold = on && !(flight != null && flight.Coasting);
             if (flight != null) flight.Hold(hold);
+            recovery?.Hold(hold);
             var audio = flight != null ? flight.GetComponent<Kestrel.Game.Audio.AudioDirector>() : null;
             if (audio != null) audio.Hold(hold);
             var voice = flight != null ? flight.GetComponent<Kestrel.Game.Audio.NarrationPlayer>() : null;
