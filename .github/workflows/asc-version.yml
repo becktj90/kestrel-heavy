@@ -1,0 +1,43 @@
+# Kestrel Heavy 2.1.0 in App Store Connect, through the same ASC API key secrets as asc-listing.yml / xcode-export.yml.
+# Manual only. read = GET only. create = makes the 2.1.0 iOS version record (manual release) and sets What's New.
+# testnotes = sets "What to Test" on the 2.1.0 TestFlight build. Never submits for review, never attaches a build to the version,
+# never touches signing, bundle id or entitlements.
+name: App Store Connect version
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'read (GET only), create (2.1.0 version + What''s New) or testnotes (TestFlight What to Test)'
+        required: true
+        default: read
+        type: choice
+        options: [read, create, testnotes]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asc-version
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: App Store Connect version (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: App Store Connect ${{ env.MODE }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install --disable-pip-version-check -q 'cryptography==50.0.0'
+          "$RUNNER_TEMP/v/bin/python" tools/asc/asc_version.py "$MODE"
