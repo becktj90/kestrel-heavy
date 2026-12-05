@@ -936,6 +936,34 @@ namespace Kestrel.Capture.Tests
         }
 
         /// <summary>
+        /// Playtest 3/3: Next mission froze on the finished flight (a sideways rocket, no UI, dead taps) because the
+        /// shell was already on the Design screen and loaded nothing. A new designer must come up.
+        /// </summary>
+        [UnityTest]
+        [Timeout(600000)]
+        public IEnumerator ReportNext_OpensAFreshDesigner()
+        {
+            yield return ToKh3Pad();
+            var driver = UnityEngine.Object.FindAnyObjectByType<FlightDriver>();
+            var app = UnityEngine.Object.FindAnyObjectByType<SliceApp>();
+            driver.ReduceMotionOverride = true;
+            yield return PumpKh3Until(driver, app, () => driver.Result != null && !driver.Running, Kh3MaxSimSeconds);
+            driver.CaptureClock = false;
+            yield return Until(ReportShown, 60f);
+            var next = Find(UiIds.ReportNext);
+            Assert.IsNotNull(next, "KH-3 passes, so the card offers Next mission");
+            Click(next);
+            SliceApp fresh = null;
+            yield return Until(() => !flow.Busy && flow.Current == AppScreen.Design
+                && (fresh = UnityEngine.Object.FindAnyObjectByType<SliceApp>()) != null && fresh != app);
+            Assert.IsTrue(fresh != null && fresh != app, "the Design scene reloaded");
+            Assert.AreEqual("m4", GameSession.Current?.MissionId, "the next mission is carried");
+            Assert.IsFalse(fresh.FlightHudVisible, "the designer, not the finished flight");
+            Assert.IsFalse(ReportShown(), "no card left over");
+            NothingThrew();
+        }
+
+        /// <summary>
         /// Land-booster path: wait until RecoveryShow steers the camera onto the booster, then assert the report
         /// still opens with its buttons (same insertion gate, camera on the returning stage).
         /// </summary>

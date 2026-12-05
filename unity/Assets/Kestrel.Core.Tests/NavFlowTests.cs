@@ -231,6 +231,7 @@ namespace Kestrel.Core.Tests
             StringAssert.Contains("if (OpenNextDesigner(campaign, r.Session)) return;", flow);
             StringAssert.Contains("ctx.ApplyBriefing(MissionBriefing.Load(", flow);
             StringAssert.Contains("mission.Index > ScreenStub.ClearedCount() + 1) return false;", flow);
+            StringAssert.Contains("PresentFresh(new RouteResult(SessionScreens.Design", flow, "Next reloads the designer it is already on");
         }
 
         // ---------------------------------------------------------------- a crashing rocket still reaches the report

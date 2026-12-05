@@ -284,6 +284,34 @@ namespace Kestrel.Core.Tests
             }
         }
 
+        /// <summary>Playtest: Home said "CONTINUE · KH-1 First Hop" and re-flew it after KH-1 was flown.</summary>
+        [Test]
+        public void ContinueMissionAgreesWithTheClearedCount()
+        {
+            var passed = HomeRoutes.ContinueMission(campaign, "m1", 1, out bool movedOn);
+            Assert.AreEqual("m2", passed.Id);
+            Assert.IsTrue(movedOn);
+
+            Assert.AreEqual("m3", HomeRoutes.ContinueMission(campaign, "m3", 2, out movedOn).Id, "the open mission stays");
+            Assert.IsFalse(movedOn);
+
+            Assert.AreEqual("m1", HomeRoutes.ContinueMission(campaign, "m5", 0, out movedOn).Id, "a locked mission falls back");
+            Assert.IsFalse(movedOn);
+
+            Assert.IsNull(HomeRoutes.ContinueMission(campaign, "", 1, out movedOn), "free build");
+        }
+
+        /// <summary>Playtest: Home showed "28 credits" under a report reading "Bank 170.3k Kc".</summary>
+        [Test]
+        public void HomeBankChipMatchesTheReportCard()
+        {
+            const long perKc = 100000;
+            foreach (long minor in new[] { 0L, 850L * perKc + perKc / 2, 170300L * perKc + 7, 8878502L * perKc })
+                Assert.AreEqual("Bank " + FlightDebrief.Kc(minor / (double)perKc), HomeRecord.BankChip(HomeRecord.BankKc(minor, perKc)));
+            Assert.AreEqual("Bank 170.3k Kc", HomeRecord.BankChip(170300));
+            Assert.AreEqual(0, HomeRecord.BankKc(-5, perKc));
+        }
+
         List<string> SnapTemplates()
         {
             var snaps = new List<string>();

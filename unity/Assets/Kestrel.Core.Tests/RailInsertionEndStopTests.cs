@@ -378,7 +378,7 @@ namespace Kestrel.Core.Tests
             StringAssert.Contains("OrbitCoast.MaxWallSeconds + 2", ready);
             string slice = File.ReadAllText(Path.Combine(Golden.Root, "unity", "Assets", "Kestrel.Slice", "Runtime", "SliceApp.cs"));
             StringAssert.Contains("hold = on && !(flight != null && flight.Coasting)", slice);
-            StringAssert.Contains("recovery.Present(0f)", slice);
+            StringAssert.Contains("recovery.Present(0f, paused)", slice);
             string play = File.ReadAllText(Path.Combine(Golden.Root, "unity", "Assets", "Kestrel.Capture.Tests", "NavFlowPlayTests.cs"));
             StringAssert.Contains("climax wall clock advances while Held", play);
             StringAssert.Contains("driver.Hold(true)", play);
