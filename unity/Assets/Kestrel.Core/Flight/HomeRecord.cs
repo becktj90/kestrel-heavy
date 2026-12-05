@@ -14,11 +14,23 @@ namespace Kestrel.Core.Flight
             if (patches < 0) patches = 0;
             if (minorPerKc < 1) minorPerKc = 1;
             if (bankMinor < 0) bankMinor = 0;
-            long kc = bankMinor / minorPerKc;
+            long kc = BankKc(bankMinor, minorPerKc);
             string flights = cleared == 1 ? "1 flight cleared" : cleared.ToString(CultureInfo.InvariantCulture) + " flights cleared";
             string patch = patches == 1 ? "1 patch" : patches.ToString(CultureInfo.InvariantCulture) + " patches";
             return flights + " · " + Kc(kc) + " · " + patch;
         }
+
+        /// <summary>The career bank in whole Kc, rounded the way the report card rounds it (FlightDebrief.Kc), so Home
+        /// and the card never differ by a unit. Never negative.</summary>
+        public static long BankKc(long bankMinor, long minorPerKc)
+        {
+            if (minorPerKc < 1) minorPerKc = 1;
+            if (bankMinor < 0) bankMinor = 0;
+            return (long)System.Math.Round(bankMinor / (double)minorPerKc, System.MidpointRounding.AwayFromZero);
+        }
+
+        /// <summary>Home's money chip: "Bank 170.3k Kc", the words the report card ends on.</summary>
+        public static string BankChip(long bankKc) => "Bank " + Kc(bankKc < 0 ? 0 : bankKc);
 
         /// <summary>"850 Kc", "34.1k Kc", "8.88M Kc", "1.25B Kc" (CostModel.FormatKc, plus billions).</summary>
         public static string Kc(long kc)
