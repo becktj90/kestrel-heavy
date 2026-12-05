@@ -463,10 +463,11 @@ namespace Kestrel.Slice
             }
         }
 
-        /// <summary>The burn panel became the player's: at the Landing phase, or for Engineer once the autopilot hands over.</summary>
+        /// <summary>The burn panel became the player's: at the Landing phase, or for Engineer once the autopilot hands over.
+        /// An automatic Conclude still settling through Landing is not player control.</summary>
         void AnnounceHandOver(in RecoverySample sample)
         {
-            if (!BurnActive(sample) || (engineer && !manualBurn.HandedOver)) return;
+            if (!BurnActive(sample) || landing.Concluding || (engineer && !manualBurn.HandedOver)) return;
             FlightVoice.Say(FlightVoice.Moment.HandOver,
                 engineer ? "Landing burn. You have the throttle." : "Landing burn. You can burn and tilt.");
         }

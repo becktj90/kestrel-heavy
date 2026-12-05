@@ -88,6 +88,10 @@ namespace Kestrel.Slice
         {
             if (Said(m) || string.IsNullOrEmpty(text)) return;
             said |= 1 << (int)m;
+            // A later terminal moment (loss then touchdown in one frame, or the reverse) must
+            // keep the line already spoken, the same way Report already prepends carry.
+            if ((m == Moment.Touchdown || m == Moment.Lost) && carry != null && Time.unscaledTime - carryAt < CarrySeconds)
+                text = carry + " " + text;
             if (m == Moment.Touchdown || m == Moment.Lost) { carry = text; carryAt = Time.unscaledTime; }
             else if (m == Moment.Report && carry != null && Time.unscaledTime - carryAt < CarrySeconds)
                 text = carry + " " + text;
