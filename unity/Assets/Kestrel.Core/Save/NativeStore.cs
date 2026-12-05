@@ -85,7 +85,7 @@ namespace Kestrel.Core.Save
             foreach (var key in Keys())
             {
                 if (!key.StartsWith(DesignPrefix, StringComparison.Ordinal)) continue;
-                var env = Read(key);
+                var env = Read(key, "design");
                 if (env != null && env.Str("kind") == "design")
                 {
                     var m = new JsonObject();
@@ -103,7 +103,7 @@ namespace Kestrel.Core.Save
             string sid = id;
             if (string.IsNullOrEmpty(sid)) sid = data.Str("id");
             if (string.IsNullOrEmpty(sid)) sid = JsRadix.NewId(now(), random());
-            var prev = Read(DesignPrefix + sid);
+            var prev = Read(DesignPrefix + sid, "design");
             string nm = name;
             if (string.IsNullOrEmpty(nm)) nm = prev?.Str("name");
             if (string.IsNullOrEmpty(nm)) nm = data.Str("name");
@@ -116,7 +116,7 @@ namespace Kestrel.Core.Save
 
         public bool DeleteDesign(string id)
         {
-            bool had = Read(DesignPrefix + id) != null;
+            bool had = Read(DesignPrefix + id, "design") != null;
             Remove(DesignPrefix + id);
             return had;
         }
@@ -132,7 +132,7 @@ namespace Kestrel.Core.Save
 
         public JsonObject RenameDesign(string id, string name)
         {
-            var e = Read(DesignPrefix + id);
+            var e = Read(DesignPrefix + id, "design");
             if (e == null) throw new SaveException("missing", "no design " + id);
             var next = JsonMut.CloneObject(e);
             JsonMut.Set(next, "name", name ?? "");
@@ -143,13 +143,13 @@ namespace Kestrel.Core.Save
 
         public JsonObject GetProgress()
         {
-            var e = Read(ProgressKey);
+            var e = Read(ProgressKey, "progress");
             return e != null && e.Str("kind") == "progress" ? e.Obj("data") : null;
         }
 
         public JsonObject PutProgress(JsonObject data)
         {
-            var prev = Read(ProgressKey);
+            var prev = Read(ProgressKey, "progress");
             object created = prev != null && prev.ContainsKey("createdAt") ? prev["createdAt"] : (object)(double)now();
             var env = Envelope("progress", "progress", "progress", data, created);
             Write(ProgressKey, env);
@@ -229,7 +229,7 @@ namespace Kestrel.Core.Save
 
         JsonObject LoadDesignEnv(string id)
         {
-            var env = Read(DesignPrefix + id);
+            var env = Read(DesignPrefix + id, "design");
             if (env == null || env.Str("kind") != "design") return null;
             try
             {
@@ -301,19 +301,20 @@ namespace Kestrel.Core.Save
             TryDelete(prev);
         }
 
-        public JsonObject Read(string key)
+        public JsonObject Read(string key, string expectedKind = null)
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
             string main = PathFor(key);
             var parsed = TryParseFile(main);
-            if (IsUsableRecord(parsed)) return parsed;
+            if (IsUsableRecord(parsed, expectedKind)) return parsed;
             // The temp file is the newer write; the old file is the previous copy that Swap moved aside.
             // A broken envelope (kind but no data) is not usable; a bare blob with no kind still is
-            // (legacy career files). Try the side files when the main is missing or broken.
+            // (legacy career files). Try the side files when the main is missing, broken, or the
+            // wrong kind (when the caller named one), so a retained .tmp of the expected kind can load.
             foreach (var side in new[] { main + ".tmp", main + ".old", main + ".prev" })
             {
                 var recovered = TryParseFile(side);
-                if (!IsUsableRecord(recovered)) continue;
+                if (!IsUsableRecord(recovered, expectedKind)) continue;
                 try
                 {
                     File.WriteAllText(main, JsonWriter.Stringify(recovered));
@@ -373,8 +374,16 @@ namespace Kestrel.Core.Save
         string PathFor(string key) => Path.Combine(dir, key + ".json");
 
         // A complete envelope (kind + data) or a bare legacy blob (no kind). A kind without data is broken.
-        static bool IsUsableRecord(JsonObject env)
-            => env != null && (string.IsNullOrEmpty(env.Str("kind")) || env.Obj("data") != null);
+        // When expectedKind is set, only that kind with data counts, so a wrong-kind main with a data
+        // object cannot hide a retained side file. Bare blobs stay accepted when no kind is requested
+        // (legacy career migration).
+        static bool IsUsableRecord(JsonObject env, string expectedKind = null)
+        {
+            if (env == null) return false;
+            if (expectedKind != null)
+                return env.Str("kind") == expectedKind && env.Obj("data") != null;
+            return string.IsNullOrEmpty(env.Str("kind")) || env.Obj("data") != null;
+        }
 
         // A usable copy of this write must be an envelope of the expected kind, with data.
         static JsonObject TryReadEnvelope(string path, string kind = null)

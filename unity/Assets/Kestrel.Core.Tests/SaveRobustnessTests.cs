@@ -272,12 +272,13 @@ namespace Kestrel.Core.Tests
         }
 
         [TestCase("{\"kind\":\"other\"}")]
+        [TestCase("{\"kind\":\"other\",\"data\":{}}")]
         [TestCase("{\"kind\":\"progress\"}")]
         public void FailedRename_UnusableMain_KeepsTheVerifiedTemp(string mainJson)
         {
-            // A main that parses but has the wrong kind, or no data, must not count as a
-            // surviving progress copy: cleanup would otherwise delete the verified .tmp
-            // and GetProgress would return null.
+            // A main that parses but has the wrong kind (even with a data object), or no data,
+            // must not count as a surviving progress copy: cleanup would otherwise delete the
+            // verified .tmp and GetProgress would return null without recovering it.
             string dir = TempDir();
             try
             {
