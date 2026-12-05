@@ -247,6 +247,30 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void SeparationCollision_IsFlaggedJittered_OnlyWhenTheSeedScaledThePush()
+        {
+            var cat = Golden.Catalog;
+            bool sawJittered = false;
+            for (ulong seed = 1; seed <= 200 && !sawJittered; seed++)
+            {
+                var mon = Staged(cat, "campaign", seed);
+                double scale = mon.Events.SepScale(1);
+                if (!mon.OnSeparation(12, 40000, 0, 0, 1000, 1000)) continue;
+                Assert.AreEqual(scale != 1, mon.Event.jittered, "seed " + seed);
+                sawJittered |= mon.Event.jittered;
+            }
+            Assert.IsTrue(sawJittered, "some seed's jitter pushes it under v_min");
+            // A near-zero push collides with random events off too: a nominal, certain failure, never jittered.
+            var d = cat.Preset("scout").Clone();
+            d.version = 3; d.tier = "kid"; d.avionicsTier = "basic"; d.safetyFactor = 1.4;
+            d.stages[1].sepMode = "springs"; d.stages[1].sepImpulseSet = true; d.stages[1].sepImpulse = 1;
+            var gentle = FailureMonitor.Create(cat, d, 200000, 7, 1);
+            Assert.IsTrue(gentle.OnSeparation(12, 40000, 0, 0, 1000, 1000), "a push under v_min collides even when gentle");
+            Assert.AreEqual("separation-collision", gentle.Event.kind);
+            Assert.IsFalse(gentle.Event.jittered);
+        }
+
+        [Test]
         public void RecoveryGust_AddsSink_AndLegsStillUseTheSameLimit()
         {
             var cat = Golden.Catalog;

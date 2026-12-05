@@ -98,6 +98,9 @@ namespace Kestrel.Core.Flight
     {
         public double t;
         public string kind, cause, fixHint, kid, engineer;
+        /// <summary>A separation collision caused by the seeded staging jitter (the push was scaled). A nominal collision, or any
+        /// collision with random events off, is a certain failure and leaves this false.</summary>
+        public bool jittered;
         public int stage;
         public int engineIndex = -1;
         public double value, limit;
@@ -911,7 +914,9 @@ namespace Kestrel.Core.Flight
             sepLive = true;
             sepStage = next;
             var s = new Step { t = t, dt = 0.05, alt = alt, qPa = qPa, stageIndex = next, propFraction = 1, targetAlt = 1e9 };
-            return Consider(s);
+            bool stop = Consider(s);
+            if (Event != null && Event.kind == "separation-collision" && Event.t == t && scale != 1) Event.jittered = true;
+            return stop;
         }
 
         public bool OnImpact(double t, double sink)

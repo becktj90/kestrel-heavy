@@ -78,12 +78,14 @@ namespace Kestrel.Core.Designer
             // An overpressure row under the pressure cap (margin >= 0) is red only for the random hazard.
             o.risks = r.risks?.FindAll(x => x == null || !Seeded(x.kind, x.margin >= 0));
             var f = r.predictedFailure;
-            if (f != null && Seeded(f.kind, f.cause == "hazard")) o.predictedFailure = null;
+            // A separation collision is seeded only when the staging jitter scaled the push; a nominal one (or one with
+            // random events off) is a certain failure.
+            if (f != null && (f.kind == "separation-collision" ? f.jittered : Seeded(f.kind, f.cause == "hazard"))) o.predictedFailure = null;
             return o;
         }
 
         static bool Seeded(string kind, bool hazardOnly) =>
-            kind == "engine-out" || kind == "bad-mixture" || kind == "separation-collision"
+            kind == "engine-out" || kind == "bad-mixture"
             || (kind == "engine-overpressure" && hazardOnly);
 
         static List<Issue> Clone(List<Issue> src)

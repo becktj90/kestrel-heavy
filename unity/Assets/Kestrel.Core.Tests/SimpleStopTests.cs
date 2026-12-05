@@ -71,13 +71,19 @@ namespace Kestrel.Core.Tests
             foreach (var kind in new[] { "engine-out", "separation-collision" })
             {
                 var cached = Readout0(0.2, new FlightRisk { kind = kind, level = "red", kid = "Bad luck.", odds = 0.1 });
-                cached.predictedFailure = new FailureEvent { kind = kind, kid = "Bad luck." };
+                cached.predictedFailure = new FailureEvent { kind = kind, kid = "Bad luck.", jittered = kind == "separation-collision" };
                 var p = Experience.Present(Report(cached), "simple");
                 Assert.AreEqual(Experience.Ready, p.next, kind + ": the cached seeded flight is not certain");
                 Assert.IsFalse(p.stop, kind);
                 Assert.IsNotNull(cached.predictedFailure, "the cached readout is not edited");
                 Assert.AreEqual(1, cached.risks.Count);
             }
+            // A nominal separation collision (no jitter scaled the push, e.g. random events off) is certain: still a stop.
+            var nominalSep = Readout0(0.2, new FlightRisk { kind = "separation-collision", level = "red", kid = "The stages bump.", odds = 0 });
+            nominalSep.predictedFailure = new FailureEvent { kind = "separation-collision", kid = "The stages bump." };
+            var nominal = Experience.Present(Report(nominalSep), "simple");
+            Assert.IsTrue(nominal.stop);
+            Assert.AreEqual("The stages bump.", nominal.next);
             var masked = Readout0(0.2, Red("bad-mixture", "It sputters."), Red("thermal", "It overheats."));
             Assert.AreEqual("It overheats.", Experience.Present(Report(masked), "simple").next, "a random row does not hide a certain one");
             var certain = Readout0();
