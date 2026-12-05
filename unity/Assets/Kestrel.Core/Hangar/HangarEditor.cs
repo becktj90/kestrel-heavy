@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Kestrel.Core.Data;
 using Kestrel.Core.Designer;
+using Kestrel.Core.Flight;
 using Kestrel.Core.Json;
 using Kestrel.Core.Vehicle;
 
@@ -478,6 +479,29 @@ namespace Kestrel.Core.Hangar
             if (legs == null) { legs = new JsonObject(); Set(d, "legs", legs); }
             Set(legs, "kind", want);
             return new Edit("Legs", from, want);
+        }
+
+        /// <summary>B-07: the heat shield that lets more than 9 engines on one stage survive base heating
+        /// (FailureMonitor.BaseHeats). Top-level <c>heatShield</c> in the design.</summary>
+        public static Edit SetHeatShield(JsonObject d, bool on)
+        {
+            if (d == null) return Edit.None;
+            bool was = d.ContainsKey("heatShield") && d["heatShield"] is bool b && b;
+            if (was == on && d.ContainsKey("heatShield")) return Edit.None;
+            Set(d, "heatShield", on);
+            return new Edit("Heat shield", OnOff(was), OnOff(on));
+        }
+
+        /// <summary>True when the design needs the heat shield to survive base heating, or already has it on.</summary>
+        public static bool ShowsHeatShield(JsonObject d)
+        {
+            if (d == null) return false;
+            if (d.ContainsKey("heatShield") && d["heatShield"] is bool b && b) return true;
+            var parsed = Design.FromJson(d);
+            int worst = 0;
+            for (int i = 0; i < parsed.stages.Count; i++) worst = System.Math.Max(worst, FailureMonitor.StageEngines(parsed.stages[i]));
+            if (parsed.StrapOnCount > 0) worst = System.Math.Max(worst, FailureMonitor.StageEngines(parsed.strapOns));
+            return worst > FailureMonitor.BaseHeatEngineLimit;
         }
 
         // ---------------- fairing and payload ----------------

@@ -98,6 +98,13 @@ namespace Kestrel.Core.Flight
     {
         public double t;
         public string kind, cause, fixHint, kid, engineer;
+        /// <summary>A separation collision caused by the seeded staging jitter (the scaled push fell short where the nominal one
+        /// would have cleared). A nominal collision, or any collision with random events off, is a certain failure and leaves this
+        /// false.</summary>
+        public bool jittered;
+        /// <summary>A leg collapse caused only by the seeded recovery gust (the unaugmented sink was within the leg limit).
+        /// A nominal collapse, or any collapse with random events off, is a certain failure and leaves this false.</summary>
+        public bool gusted;
         public int stage;
         public int engineIndex = -1;
         public double value, limit;
@@ -451,7 +458,7 @@ namespace Kestrel.Core.Flight
         readonly bool hasStrapOn;
         readonly EventSchedule schedule;
         FailureScratch scratch;
-        double sepV, sepT;
+        double sepV, sepNominalV, sepT;
         bool sepLive;
         int sepStage;
         public bool Predict;
@@ -499,6 +506,36 @@ namespace Kestrel.Core.Flight
         {
             var t = d?.tier;
             return t == "1" || t == "2" || t == "3" || t == "kid";
+        }
+
+        /// <summary>B-07: more than this many engines on one stage (a strap-on group counts all its engines) with no
+        /// heat shield fails on base heating.</summary>
+        public const int BaseHeatEngineLimit = 9;
+        /// <summary>B-07: base heating fails the flight once dynamic pressure passes this. Pascals.</summary>
+        public const double BaseHeatQPa = 5000;
+
+        /// <summary>The base-heating rule the monitor flies: no heat shield and more than <see cref="BaseHeatEngineLimit"/> engines.</summary>
+        public static bool BaseHeats(Design d, int engines) => d != null && !d.heatShield && engines > BaseHeatEngineLimit;
+
+        /// <summary>Engines on one stage or strap-on group, counted the way the monitor counts them (a group is engines × count).</summary>
+        public static int StageEngines(StagePart s)
+        {
+            if (s == null) return 0;
+            int n = s.engineCount > 0 ? s.engineCount : 1;
+            if (s.count > 1) n *= s.count;
+            return n;
+        }
+
+        /// <summary>The largest engine count that would fail on base heating, or 0 when nothing would (shielded or ≤ 9 everywhere).
+        /// The designer reads this so its warning uses the same rule as flight.</summary>
+        public static int BaseHeatEngines(Design d)
+        {
+            if (d == null || d.heatShield) return 0;
+            int worst = 0;
+            void One(StagePart s) { int n = StageEngines(s); if (BaseHeats(d, n) && n > worst) worst = n; }
+            for (int i = 0; i < d.stages.Count; i++) One(d.stages[i]);
+            if (d.StrapOnCount > 0) One(d.strapOns);
+            return worst;
         }
 
         public static bool Engages(Design d)
@@ -614,8 +651,7 @@ namespace Kestrel.Core.Flight
             if (s == null || c == null) return info;
             c.EngineById.TryGetValue(s.engine ?? "", out var eng);
             var point = EnginePoint.Of(c, s);
-            info.engines = s.engineCount > 0 ? s.engineCount : 1;
-            if (s.count > 1) info.engines *= s.count;
+            info.engines = StageEngines(s);
             info.reliability = eng != null ? eng.reliability : 1;
             // Starter manufacturing (shop scrap): engines are a little more likely to quit. Standard / missing key: unchanged.
             if (d != null && !string.IsNullOrEmpty(d.manufacturing) && d.manufacturing != "standard")
@@ -640,7 +676,7 @@ namespace Kestrel.Core.Flight
             info.sepCheck = sep && (s.sepImpulseSet || s.sepMode != null || info.hotStaging);
             info.sepImpulse = s.SepImpulseOrZero;
             info.redundant = d != null && d.avionicsTier == "redundant";
-            info.baseHeat = d != null && !d.heatShield && info.engines > 9;
+            info.baseHeat = BaseHeats(d, info.engines);
             // #344: every stage gets an axial allowable now, not just pressurized ones. A pressurized stage keeps
             // the hoop-based F_allow (yield + pressure). An unpressurized stage gets min(yield, SP-8007 buckling),
             // so wind alpha can bend it short of the tumble rule. The old pressure gate (fAllow = 0) was hiding
@@ -858,7 +894,7 @@ namespace Kestrel.Core.Flight
                 sinkRate = step.vDown,
                 vLeg = vLeg,
                 cryoFail = info.cryo && step.t <= step.dt,
-                baseHeat = info.baseHeat && step.qPa > 5000,
+                baseHeat = info.baseHeat && step.qPa > BaseHeatQPa,
                 hotStaging = false,
                 bulkhead = info.bulkhead && step.t <= step.dt,
                 propEmptyBelowTarget = step.emptyLast && step.alt < step.targetAlt,
@@ -881,7 +917,12 @@ namespace Kestrel.Core.Flight
             }
             var hit = FailureModel.Evaluate(sample, ref scratch);
             if (!hit.on) return false;
-            if (Event == null) Event = FailureModel.Explain(hit, step.t, scratch.qPeak);
+            if (Event == null)
+            {
+                Event = FailureModel.Explain(hit, step.t, scratch.qPeak);
+                // Any step in the separation window: jitter caused it only if the unscaled push would have cleared here.
+                if (hit.kind == FailureKind.SeparationCollision) Event.jittered = sepNominalV >= sepMin;
+            }
             return !Predict;
         }
 
@@ -907,6 +948,7 @@ namespace Kestrel.Core.Flight
             if (!info.sepCheck) return false;
             double scale = Gentle || gentle || schedule == null ? 1 : schedule.SepScale(next);
             sepV = RecoveryModel.SeparationRelSpeed(info.sepImpulse * scale, massAft, massForward);
+            sepNominalV = RecoveryModel.SeparationRelSpeed(info.sepImpulse, massAft, massForward);
             sepT = t;
             sepLive = true;
             sepStage = next;
@@ -930,7 +972,13 @@ namespace Kestrel.Core.Flight
                 stability = scratch.minStability,
             };
             var hit = FailureModel.Evaluate(sample, ref scratch);
-            if (hit.on && Event == null) Event = FailureModel.Explain(hit, t, scratch.qPeak);
+            if (hit.on && Event == null)
+            {
+                Event = FailureModel.Explain(hit, t, scratch.qPeak);
+                // Gust alone: the unaugmented sink would have held. A sink already over the limit is certain.
+                if (hit.kind == FailureKind.LegCollapse)
+                    Event.gusted = gust > 0 && !RecoveryModel.LegCollapse(sink, vLeg);
+            }
             return hit.on && !Predict;
         }
 

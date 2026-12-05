@@ -65,4 +65,37 @@ namespace Kestrel.Slice
             }
         }
     }
+
+    /// <summary>VoiceOver calls for flight state changes. Each moment speaks at most once per flight
+    /// (<see cref="NewFlight"/>, from FlightDriver.Launch).</summary>
+    public static class FlightVoice
+    {
+        public enum Moment { Liftoff, Lost, HandOver, Touchdown, Report }
+
+        /// <summary>A new announcement cuts off the one being spoken, so a report that opens this soon after a
+        /// touchdown or loss call repeats that call ahead of its headline.</summary>
+        const float CarrySeconds = 3f;
+
+        static int said;
+        static string carry;
+        static float carryAt;
+
+        public static void NewFlight() { said = 0; carry = null; }
+
+        public static bool Said(Moment m) => (said & (1 << (int)m)) != 0;
+
+        public static void Say(Moment m, string text)
+        {
+            if (Said(m) || string.IsNullOrEmpty(text)) return;
+            said |= 1 << (int)m;
+            // A later announcement in the carry window (HandOver or Report after a loss, or
+            // a second terminal moment) must keep the line already spoken; Lost cannot retry.
+            bool terminal = m == Moment.Touchdown || m == Moment.Lost;
+            if (carry != null && Time.unscaledTime - carryAt < CarrySeconds
+                && (terminal || m == Moment.Report || m == Moment.HandOver))
+                text = carry + " " + text;
+            if (terminal) { carry = text; carryAt = Time.unscaledTime; }
+            HangarNative.Announce(text);
+        }
+    }
 }

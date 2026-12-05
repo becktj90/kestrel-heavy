@@ -218,7 +218,10 @@ namespace Kestrel.Core.Economy
         public long PaidQuote;
         public long Gifted;
         public string LastMissionId;
+        /// <summary>True once the wallet was loaded or saved. Without a store it holds for the session only.</summary>
         public bool HasRecord { get; private set; }
+        /// <summary>The wallet file exists but could not be read. This wallet has no store, so the file is left as it is.</summary>
+        public bool RecordUnreadable { get; private set; }
 
         readonly NativeStore store;
         readonly HashSet<string> firstClears = new HashSet<string>();
@@ -235,9 +238,16 @@ namespace Kestrel.Core.Economy
         {
             var wallet = new CreditsWallet(table, store);
             if (store == null) return wallet;
+            // Keep corrupt bytes before temp-file recovery replaces them.
+            store.BackupCorruptMain(NativeStore.CreditsKey);
             var env = store.Read(NativeStore.CreditsKey);
             var data = env != null && env.Str("kind") == "credits" ? env.Obj("data") : null;
-            if (data == null) return wallet;
+            if (data == null)
+            {
+                if (!store.HasBytes(NativeStore.CreditsKey)) return wallet;
+                store.KeepBackup(NativeStore.CreditsKey);
+                return new CreditsWallet(table, null) { RecordUnreadable = true };
+            }
             wallet.HasRecord = true;
             wallet.Balance = NonNeg(AsLong(data, "balance"));
             wallet.PaidQuote = NonNeg(AsLong(data, "paidQuote"));
@@ -336,7 +346,8 @@ namespace Kestrel.Core.Economy
 
         public void Save()
         {
-            if (store == null || Table == null) return;
+            if (Table == null) return;
+            if (store == null) { HasRecord = true; return; }
             var data = new JsonObject();
             data.Add("balance", Balance);
             data.Add("paidQuote", PaidQuote);

@@ -216,6 +216,7 @@ namespace Kestrel.Slice
             PoseHardware(sample);
             PosePlume(sample);
             PoseDeck();
+            AnnounceHandOver(sample);
             Touch(pic, sample);
             Call(pic, sample);
             SteerCamera = pic.Follow && (sample.Phase != RecoveryPhase.Down || downAge < 8);
@@ -472,12 +473,37 @@ namespace Kestrel.Slice
             {
                 puffed = true;
                 Burst(pic);
+                FeelTouchdown();
             }
             if (!boomed && !string.IsNullOrEmpty(pic.BoomKind))
             {
                 boomed = true;
                 Shatter(pic.BoomKind, sample);
             }
+        }
+
+        /// <summary>The burn panel became the player's: at the Landing phase, or for Engineer once the autopilot hands over.
+        /// An automatic Conclude still settling through Landing is not player control.</summary>
+        void AnnounceHandOver(in RecoverySample sample)
+        {
+            if (!BurnActive(sample) || landing.Concluding || (engineer && !manualBurn.HandedOver)) return;
+            FlightVoice.Say(FlightVoice.Moment.HandOver,
+                engineer ? "Landing burn. You have the throttle." : "Landing burn. You can burn and tilt.");
+        }
+
+        /// <summary>One haptic and one VoiceOver line for a shown booster's touchdown (a lost expendable stage gets neither).</summary>
+        void FeelTouchdown()
+        {
+            if (landing == null || !landing.ShowsLanding || landing.Verdict == null) return;
+            var verdict = landing.Verdict;
+            bool safe = verdict.Cause == null;
+            var haptic = safe ? Haptic.Payoff : Haptic.Warning;
+            HangarNative.Play(haptic, HangarFeel.Pattern(haptic, SliceData.Feel));
+            var score = LandingSkill.Score(verdict, craft);
+            string line = !safe ? "Booster lost. " + FlightDebrief.TitleOf(verdict.Cause) + "."
+                : score.Landed ? "Booster landed. " + score.Headline.TrimEnd('!').ToLowerInvariant() + ", " + score.Points + " out of 100."
+                : "Booster landed.";
+            FlightVoice.Say(FlightVoice.Moment.Touchdown, line);
         }
 
         void Burst(in RecoveryPicture pic)

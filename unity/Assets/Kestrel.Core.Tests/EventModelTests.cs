@@ -247,6 +247,72 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void SeparationCollision_IsFlaggedJittered_OnlyWhenTheSeedScaledThePush()
+        {
+            var cat = Golden.Catalog;
+            bool sawJittered = false;
+            for (ulong seed = 1; seed <= 200 && !sawJittered; seed++)
+            {
+                var mon = Staged(cat, "campaign", seed);
+                double scale = mon.Events.SepScale(1);
+                if (!mon.OnSeparation(12, 40000, 0, 0, 1000, 1000)) continue;
+                Assert.AreEqual(scale != 1, mon.Event.jittered, "seed " + seed);
+                sawJittered |= mon.Event.jittered;
+            }
+            Assert.IsTrue(sawJittered, "some seed's jitter pushes it under v_min");
+            // A near-zero push collides with random events off too: a nominal, certain failure, never jittered.
+            var d = cat.Preset("scout").Clone();
+            d.version = 3; d.tier = "kid"; d.avionicsTier = "basic"; d.safetyFactor = 1.4;
+            d.stages[1].sepMode = "springs"; d.stages[1].sepImpulseSet = true; d.stages[1].sepImpulse = 1;
+            var gentle = FailureMonitor.Create(cat, d, 200000, 7, 1);
+            Assert.IsTrue(gentle.OnSeparation(12, 40000, 0, 0, 1000, 1000), "a push under v_min collides even when gentle");
+            Assert.AreEqual("separation-collision", gentle.Event.kind);
+            Assert.IsFalse(gentle.Event.jittered);
+        }
+
+        [Test]
+        public void SeparationCollision_DetectedLaterInTheWindow_IsJitteredOnlyIfTheNominalPushWouldClear()
+        {
+            var cat = Golden.Catalog;
+            const double mass = 1000;
+            const double push = 300; // 0.60 m/s nominal on two 1 t masses.
+            bool sawLate = false;
+            for (ulong seed = 1; seed <= 200 && !sawLate; seed++)
+            {
+                var mon = Staged(cat, "campaign", seed, push);
+                double v = RecoveryModel.SeparationRelSpeed(push * mon.Events.SepScale(1), mass, mass);
+                // Clears v_min 0.50 at q = 0, falls under 0.56 at q = 3 kPa. The nominal 0.60 clears both.
+                if (!(v >= 0.5 && v < 0.56)) continue;
+                Assert.IsFalse(mon.OnSeparation(12, 40000, 0, 0, mass, mass), "seed " + seed);
+                Assert.IsNull(mon.Event);
+                Assert.IsTrue(mon.Consider(LaterInWindow(3000)), "seed " + seed);
+                Assert.AreEqual("separation-collision", mon.Event.kind);
+                Assert.IsTrue(mon.Event.jittered, "seed " + seed);
+
+                // At q = 10 kPa v_min is 0.70, so the nominal push collides too: not the jitter's doing.
+                var certain = Staged(cat, "campaign", seed, push);
+                Assert.IsFalse(certain.OnSeparation(12, 40000, 0, 0, mass, mass));
+                Assert.IsTrue(certain.Consider(LaterInWindow(10000)));
+                Assert.AreEqual("separation-collision", certain.Event.kind);
+                Assert.IsFalse(certain.Event.jittered, "seed " + seed);
+                sawLate = true;
+            }
+            Assert.IsTrue(sawLate, "some seed's jitter clears at q = 0 and collides later");
+
+            // Random events off: the push is unscaled, so a late collision is nominal.
+            var gentle = Staged(cat, "kid", 1, push);
+            Assert.IsFalse(gentle.OnSeparation(12, 40000, 0, 0, mass, mass));
+            Assert.IsTrue(gentle.Consider(LaterInWindow(10000)));
+            Assert.AreEqual("separation-collision", gentle.Event.kind);
+            Assert.IsFalse(gentle.Event.jittered);
+        }
+
+        static FailureMonitor.Step LaterInWindow(double qPa) => new FailureMonitor.Step
+        {
+            t = 13, dt = 0.05, alt = 30000, qPa = qPa, mass = 2000, stageIndex = 1, propFraction = 1, targetAlt = 1e9,
+        };
+
+        [Test]
         public void RecoveryGust_AddsSink_AndLegsStillUseTheSameLimit()
         {
             var cat = Golden.Catalog;
@@ -263,6 +329,7 @@ namespace Kestrel.Core.Tests
                 {
                     Assert.AreEqual("leg-collapse", mon.Event.kind);
                     Assert.Greater(mon.Event.value, 1.0);
+                    Assert.IsTrue(mon.Event.gusted, "seed " + seed + ": 1 m/s holds; only the gust folded the legs");
                     sawFold = true;
                 }
                 else sawHold = true;
@@ -275,6 +342,19 @@ namespace Kestrel.Core.Tests
             Assert.IsFalse(gentle.OnImpact(400, 1.0), "1 m/s is under the 2 m/s light-leg limit when the gust is off");
             Assert.IsTrue(gentle.OnImpact(401, 2.5), "deterministic leg collapse still fires in gentle");
             Assert.AreEqual("leg-collapse", gentle.Event.kind);
+            Assert.IsFalse(gentle.Event.gusted, "random events off: a sink over the limit is certain");
+
+            // A sink already over the limit stays a certain collapse even when a gust also blows.
+            FailureMonitor alreadyOver = null;
+            for (ulong seed = 1; seed <= 80 && alreadyOver == null; seed++)
+            {
+                var mon = Lander(cat, "campaign", seed);
+                if (mon.Events.GustMps > 0) alreadyOver = mon;
+            }
+            Assert.IsNotNull(alreadyOver, "some campaign seed plants a recovery gust");
+            Assert.IsTrue(alreadyOver.OnImpact(400, 2.5), "2.5 m/s is over the 2 m/s light-leg limit before the gust");
+            Assert.AreEqual("leg-collapse", alreadyOver.Event.kind);
+            Assert.IsFalse(alreadyOver.Event.gusted, "the unaugmented sink already folded the legs");
         }
 
         static void AssertSame(EventSchedule a, EventSchedule b)
@@ -322,7 +402,7 @@ namespace Kestrel.Core.Tests
             return null;
         }
 
-        static FailureMonitor Staged(Catalog cat, string tier, ulong seed)
+        static FailureMonitor Staged(Catalog cat, string tier, ulong seed, double sepImpulse = 255)
         {
             var d = cat.Preset("scout").Clone();
             d.version = 3;
@@ -332,7 +412,7 @@ namespace Kestrel.Core.Tests
             var upper = d.stages[1];
             upper.sepMode = "springs";
             upper.sepImpulseSet = true;
-            upper.sepImpulse = 255;
+            upper.sepImpulse = sepImpulse;
             return FailureMonitor.Create(cat, d, 200000, 7, seed);
         }
 
