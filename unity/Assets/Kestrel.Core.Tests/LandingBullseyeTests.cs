@@ -70,6 +70,7 @@ namespace Kestrel.Core.Tests
                 Assert.AreEqual(auto.Verdict.GradeName, coached.Verdict.GradeName, id + " the grade (RecoveryScore) is unchanged");
                 Assert.AreEqual(auto.Verdict.Medal, coached.Verdict.Medal, id + " the medal is unchanged");
                 Assert.That(coached.Verdict.Sink, Is.EqualTo(auto.Verdict.Sink).Within(0.05), id + " steering does not hurry the sink");
+                TestContext.Progress.WriteLine(id + " hands-off " + a.Line + " | coached " + c.Line + " | " + Dump(coached.Verdict));
                 if (c.Bullseye) bullseyes++;
                 handsOffTotal += a.Points;
                 coachedTotal += c.Points;
@@ -226,11 +227,14 @@ namespace Kestrel.Core.Tests
         static Func<BoosterLanding, double, RecoveryStick> Delayed(RecoveryCraft craft, double swell, LandingBurnAssist assist, int lagFrames)
         {
             var seen = new Queue<LandingCoachCue>();
+            var shown = LandingCoachCue.None;
             return (l, age) =>
             {
                 var body = l.Body;
                 if (body.Phase != RecoveryPhase.Landing) return RecoveryStick.Assisted;
-                seen.Enqueue(LandingCoach.Hint(l.Sample(), craft, swell, assist, age).Cue);
+                // The cue shown last frame feeds the coach's HOLD hysteresis, as RecoveryShow does.
+                shown = LandingCoach.Hint(l.Sample(), craft, swell, assist, age, shown).Cue;
+                seen.Enqueue(shown);
                 var cue = seen.Count > lagFrames ? seen.Dequeue() : LandingCoachCue.None;
                 double tilt = cue == LandingCoachCue.TiltRight ? 1 : cue == LandingCoachCue.TiltLeft ? -1 : 0;
                 double thr = cue == LandingCoachCue.Burn ? 1 : 0;

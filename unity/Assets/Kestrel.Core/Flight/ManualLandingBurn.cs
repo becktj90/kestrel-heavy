@@ -9,7 +9,7 @@
 //      the stage is slow enough for the throttle-limited engine to stop it with room to spare.
 //   2. Your landing: the throttle is the player's, between the engine's floor (IdleTw, −0.2 g, released) and a
 //      limit (MaxTw +1 g high up, easing to DeckTw +0.2 g at the deck, held). The attitude stays the
-//      autopilot's with the player's tilt as a bias, as in Assisted. Hand-over is one way: once it is the
+//      autopilot's with the player's tilt trimming its aim, as in Assisted. Hand-over is one way: once it is the
 //      player's, letting it fall too fast is a real crash.
 // Nothing here touches the sim's formulas: thrust is still throttle × sea-level thrust in RecoverySim, the
 // cap only scales the commanded throttle, and RecoveryScore grades the touchdown exactly as before.
@@ -66,9 +66,10 @@ namespace Kestrel.Core.Flight
             return new RecoveryStick
             {
                 Auto = false,
-                // The attitude stays the autopilot's, with the player's tilt as Assisted's bias: the throttle is the
-                // whole skill here, and at a T/W near 1 a raw 0.2 rad tilt cannot catch the drift the braking leaves.
-                PitchRad = LandingBurnDirector.AssistedPitch(body, craft, input.Tilt01),
+                // The attitude stays the autopilot's, with the player's TILT trimming its aim as in Assisted: at a
+                // T/W near 1 a raw 0.2 rad tilt cannot catch the drift the braking leaves.
+                PitchRad = RecoveryGuidance.Command(body, craft, RecoveryStick.Assisted).Pitch,
+                Steer = Math.Max(-1, Math.Min(1, double.IsNaN(input.Tilt01) ? 0 : input.Tilt01)),
                 Throttle = ThrottleFor(tw, body.Mass, craft),
                 PlayerInput = input.HasInput,
             };

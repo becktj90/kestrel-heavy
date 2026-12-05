@@ -15,6 +15,14 @@ namespace Kestrel.Core.Flight
         /// <summary>The predicted touchdown arc (RecoverySim.Predict), the time to it, and the body clock it was taken at
         /// (NaN: not taken yet). Refreshed every RecoverySim.PredictBurning s while the engines burn, otherwise every <see cref="RecoverySim.PredictEvery"/> s.</summary>
         public double PredArc, PredTime, PredStamp;
+        /// <summary>The deck's swell amplitude (m) the landing burn rides; 0 for a fixed deck or pad.</summary>
+        public double SwellAmpM;
+        /// <summary>The landing burn's aim point, metres from the moving deck's centre (+ east). Set when the burn
+        /// opens (<see cref="RecoverySim.WindDriftM"/>), then trimmed by the player's TILT.</summary>
+        public double AimOffsetM;
+        public bool AimSet;
+        /// <summary>Body time the aim opened: the wind carries the stage out over <see cref="RecoverySim.DriftRampSec"/>.</summary>
+        public double AimT;
     }
 
     public static class RecoverySim
@@ -30,6 +38,19 @@ namespace Kestrel.Core.Flight
         public const double LegRate = 1.0 / 1.4;
         public const double DeckRadiusM = 36;
         public const double TiltLimitDeg = 8;
+
+        /// <summary>Landing skill (playtest 2026-12-05): the surface wind the landing burn does not correct. The
+        /// autopilot comes down this far off the deck's centre, soft and upright, on the side the stage was already
+        /// drifting to: still well on the deck, never a bullseye. TILT takes it out.</summary>
+        public const double WindDriftM = 13;
+        /// <summary>The wind takes this long to carry the aim point out in full, so a stage steered early never
+        /// leaves the centre.</summary>
+        public const double DriftRampSec = 4;
+        /// <summary>How fast a held TILT moves the aim point (m/s): a couple of seconds of thumb takes out the drift.</summary>
+        public const double TrimMps = 6;
+        /// <summary>The furthest the aim point can be trimmed: past the deck's edge, so steering the wrong way all
+        /// the way down misses, softly and upright.</summary>
+        public const double TrimLimitM = 48;
 
         public static bool Offered(string mode) => mode == "barge" || mode == "rtls";
 
@@ -174,6 +195,7 @@ namespace Kestrel.Core.Flight
             if (!(dt > 0) || double.IsNaN(dt)) return;
             if (body.Phase == RecoveryPhase.Down) return;
             Refresh(ref body, craft);
+            Trim(ref body, stick.Steer, dt);
             var cmd = RecoveryGuidance.Command(body, craft, stick);
             double pitchErr = RecoveryFrames.Wrap(cmd.Pitch - body.Pitch);
             double pitchStep = PitchRate * dt;
@@ -196,8 +218,38 @@ namespace Kestrel.Core.Flight
             double legTarget = cmd.Legs ? 1 : 0;
             body.Legs = Move(body.Legs, legTarget, LegRate * dt);
             body.Phase = cmd.Phase;
+            if (body.Phase == RecoveryPhase.Landing && !body.AimSet) OpenAim(ref body);
             if (Altitude(body) <= 0 && Radial(body) < 1.5)
                 body.Phase = RecoveryPhase.Down;
+        }
+
+        /// <summary>The landing burn opens: the wind drift goes on the side the stage is already heading to.</summary>
+        static void OpenAim(ref RecoveryBody body)
+        {
+            RecoveryFrames.Split(body.X, body.Y, body.Vx, body.Vy, out double east, out _);
+            double off = Arc(body) - body.BargeArc - LandingBurnDirector.DeckOffsetM(body.T, body.SwellAmpM);
+            double heading = off + LandingCoach.LeadSec * (east - LandingCoach.DeckSpeed(body.T, body.SwellAmpM));
+            body.AimOffsetM = heading < 0 ? -WindDriftM : WindDriftM;
+            body.AimSet = true;
+            body.AimT = body.T;
+        }
+
+        /// <summary>The share of the aim offset the burn is flying to now (0..1).</summary>
+        public static double AimRamp(in RecoveryBody body)
+        {
+            double u = (body.T - body.AimT) / DriftRampSec;
+            return u < 0 ? 0 : u > 1 ? 1 : u;
+        }
+
+        static void Trim(ref RecoveryBody body, double steer, double dt)
+        {
+            if (body.Phase != RecoveryPhase.Landing || !body.AimSet || double.IsNaN(steer) || steer == 0) return;
+            if (steer > 1) steer = 1;
+            else if (steer < -1) steer = -1;
+            double aim = body.AimOffsetM + steer * TrimMps * dt;
+            if (aim > TrimLimitM) aim = TrimLimitM;
+            else if (aim < -TrimLimitM) aim = -TrimLimitM;
+            body.AimOffsetM = aim;
         }
 
         public static double ImpactArc(RecoveryBody body, in RecoveryCraft craft)
@@ -245,6 +297,8 @@ namespace Kestrel.Core.Flight
                 Fins = body.Fins,
                 Legs01 = body.Legs,
                 FuelEmpty = body.FuelEmpty || body.Prop <= 1e-6,
+                HasAim = body.AimSet,
+                AimM = body.AimOffsetM,
             };
         }
 
