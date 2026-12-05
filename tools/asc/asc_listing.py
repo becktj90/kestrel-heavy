@@ -274,6 +274,11 @@ def apply(app):
 
     if ver is None:
         errors.append("no editable iOS version (not creating one)")
+    elif ver["attributes"]["versionString"] != CFG["version"]["versionString"]:
+        msg = (f"editable iOS version is {ver['attributes']['versionString']}, listing expects {CFG['version']['versionString']}; "
+               "skipped version, version localization, screenshots and review notes")
+        errors.append(msg)
+        print("FAIL " + msg, flush=True)
     else:
         vid = ver["id"]
         step("version copyright + manual release", lambda: req("PATCH", f"/v1/appStoreVersions/{vid}", {"data": {"type": "appStoreVersions",

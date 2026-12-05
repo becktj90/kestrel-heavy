@@ -43,6 +43,8 @@ namespace Kestrel.Core.Save
         readonly Func<long> now;
         readonly Func<double> random;
         public int? QuotaEntries;
+        /// <summary>The rename used by writes. Tests replace it to make a rename fail.</summary>
+        public Action<string, string> Move = File.Move;
 
         public NativeStore(string directory, Func<long> now, Func<double> random)
         {
@@ -83,7 +85,7 @@ namespace Kestrel.Core.Save
             foreach (var key in Keys())
             {
                 if (!key.StartsWith(DesignPrefix, StringComparison.Ordinal)) continue;
-                var env = Read(key);
+                var env = Read(key, "design");
                 if (env != null && env.Str("kind") == "design")
                 {
                     var m = new JsonObject();
@@ -101,7 +103,7 @@ namespace Kestrel.Core.Save
             string sid = id;
             if (string.IsNullOrEmpty(sid)) sid = data.Str("id");
             if (string.IsNullOrEmpty(sid)) sid = JsRadix.NewId(now(), random());
-            var prev = Read(DesignPrefix + sid);
+            var prev = Read(DesignPrefix + sid, "design");
             string nm = name;
             if (string.IsNullOrEmpty(nm)) nm = prev?.Str("name");
             if (string.IsNullOrEmpty(nm)) nm = data.Str("name");
@@ -114,7 +116,7 @@ namespace Kestrel.Core.Save
 
         public bool DeleteDesign(string id)
         {
-            bool had = Read(DesignPrefix + id) != null;
+            bool had = Read(DesignPrefix + id, "design") != null;
             Remove(DesignPrefix + id);
             return had;
         }
@@ -130,7 +132,7 @@ namespace Kestrel.Core.Save
 
         public JsonObject RenameDesign(string id, string name)
         {
-            var e = Read(DesignPrefix + id);
+            var e = Read(DesignPrefix + id, "design");
             if (e == null) throw new SaveException("missing", "no design " + id);
             var next = JsonMut.CloneObject(e);
             JsonMut.Set(next, "name", name ?? "");
@@ -141,13 +143,13 @@ namespace Kestrel.Core.Save
 
         public JsonObject GetProgress()
         {
-            var e = Read(ProgressKey);
+            var e = Read(ProgressKey, "progress");
             return e != null && e.Str("kind") == "progress" ? e.Obj("data") : null;
         }
 
         public JsonObject PutProgress(JsonObject data)
         {
-            var prev = Read(ProgressKey);
+            var prev = Read(ProgressKey, "progress");
             object created = prev != null && prev.ContainsKey("createdAt") ? prev["createdAt"] : (object)(double)now();
             var env = Envelope("progress", "progress", "progress", data, created);
             Write(ProgressKey, env);
@@ -177,12 +179,11 @@ namespace Kestrel.Core.Save
             return e != null ? e.Obj("data") : null;
         }
 
-        /// <summary>True when the main file or its interrupted temp file exists.</summary>
+        /// <summary>True when the main file, or a temp or old file left by an interrupted write, exists.</summary>
         public bool HasBytes(string key)
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
-            string main = PathFor(key);
-            return File.Exists(main) || File.Exists(main + ".tmp");
+            return FirstFile(PathFor(key)) != null;
         }
 
         /// <summary>
@@ -193,8 +194,8 @@ namespace Kestrel.Core.Save
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
             string main = PathFor(key);
-            string source = File.Exists(main) ? main : main + ".tmp";
-            if (!File.Exists(source)) return false;
+            string source = FirstFile(main);
+            if (source == null) return false;
             string bak = main + ".bak";
             if (File.Exists(bak)) return true;
             try { File.Copy(source, bak); return true; }
@@ -228,7 +229,7 @@ namespace Kestrel.Core.Save
 
         JsonObject LoadDesignEnv(string id)
         {
-            var env = Read(DesignPrefix + id);
+            var env = Read(DesignPrefix + id, "design");
             if (env == null || env.Str("kind") != "design") return null;
             try
             {
@@ -256,7 +257,7 @@ namespace Kestrel.Core.Save
         void Write(string key, JsonObject env)
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
-            if (QuotaEntries.HasValue && !File.Exists(PathFor(key)) && Keys().Count >= QuotaEntries.Value)
+            if (QuotaEntries.HasValue && !HasBytes(key) && Keys().Count >= QuotaEntries.Value)
                 throw new SaveException("quota", "quota");
             string json = JsonWriter.Stringify(env);
             if (Encoding.UTF8.GetByteCount(json) > MaxValueBytes) throw new SaveException("quota", "value exceeds 1000000 bytes");
@@ -265,30 +266,61 @@ namespace Kestrel.Core.Save
             {
                 File.WriteAllText(tmp, json);
                 if (File.ReadAllText(tmp) != json) throw new SaveException("write", "temp verify failed");
-                if (File.Exists(main)) File.Delete(main);
-                File.Move(tmp, main);
+                Swap(tmp, main);
             }
-            catch (SaveException) { TryDelete(tmp); throw; }
-            catch (Exception e) { TryDelete(tmp); throw new SaveException("write", e.Message); }
+            // Drop the temp file only when another copy of the same kind (with data) already exists.
+            catch (SaveException) { if (HasReadableCopyBesides(tmp, main, env)) TryDelete(tmp); throw; }
+            catch (Exception e) { if (HasReadableCopyBesides(tmp, main, env)) TryDelete(tmp); throw new SaveException("write", e.Message); }
             try { Wrote?.Invoke(); }
             catch (Exception) { }
         }
 
-        public JsonObject Read(string key)
+        // Move the current main aside instead of deleting it, and put it back if the new one cannot take its place.
+        // It is not named .bak: that is the write-once copy from KeepBackup.
+        // A leftover .old (for example after recovery left a truncated main) is kept until the new main is in place.
+        void Swap(string tmp, string main)
+        {
+            if (!File.Exists(main)) { Move(tmp, main); return; }
+            string old = main + ".old";
+            string prev = main + ".prev";
+            // If a previous .old already exists, park it as .prev so a failed swap can still recover it.
+            if (File.Exists(old))
+            {
+                if (File.Exists(prev)) File.Delete(prev);
+                Move(old, prev);
+            }
+            Move(main, old);
+            try { Move(tmp, main); }
+            catch (Exception)
+            {
+                try { Move(old, main); }
+                catch (Exception) { /* keep old, prev and tmp */ }
+                throw;
+            }
+            TryDelete(old);
+            TryDelete(prev);
+        }
+
+        public JsonObject Read(string key, string expectedKind = null)
         {
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
-            string main = PathFor(key), tmp = main + ".tmp";
-            var parsed = TryParse(File.Exists(main) ? File.ReadAllText(main) : null);
-            if (parsed != null) return parsed;
-            var recovered = TryParse(File.Exists(tmp) ? File.ReadAllText(tmp) : null);
-            if (recovered != null)
+            string main = PathFor(key);
+            var parsed = TryParseFile(main);
+            if (IsUsableRecord(parsed, expectedKind)) return parsed;
+            // The temp file is the newer write; the old file is the previous copy that Swap moved aside.
+            // A broken envelope (kind but no data) is not usable; a bare blob with no kind still is
+            // (legacy career files). Try the side files when the main is missing, broken, or the
+            // wrong kind (when the caller named one), so a retained .tmp of the expected kind can load.
+            foreach (var side in new[] { main + ".tmp", main + ".old", main + ".prev" })
             {
+                var recovered = TryParseFile(side);
+                if (!IsUsableRecord(recovered, expectedKind)) continue;
                 try
                 {
                     File.WriteAllText(main, JsonWriter.Stringify(recovered));
-                    TryDelete(tmp);
+                    TryDelete(side);
                 }
-                catch (IOException) { /* keep tmp */ }
+                catch (IOException) { /* keep the side file */ }
                 return recovered;
             }
             return null;
@@ -299,23 +331,79 @@ namespace Kestrel.Core.Save
             if (!CheckKey(key)) throw new SaveException("invalid-key", "invalid key");
             TryDelete(PathFor(key));
             TryDelete(PathFor(key) + ".tmp");
+            TryDelete(PathFor(key) + ".old");
+            TryDelete(PathFor(key) + ".prev");
         }
 
         List<string> Keys()
         {
-            var o = new List<string>();
-            if (!Directory.Exists(dir)) return o;
+            var o = new SortedSet<string>(StringComparer.Ordinal);
+            if (!Directory.Exists(dir)) return new List<string>();
             foreach (var f in Directory.GetFiles(dir))
             {
                 string name = Path.GetFileName(f);
-                if (!name.EndsWith(".json", StringComparison.Ordinal) || name.EndsWith(".json.tmp", StringComparison.Ordinal)) continue;
-                o.Add(name.Substring(0, name.Length - ".json".Length));
+                foreach (var suffix in KeySuffixes)
+                    if (name.EndsWith(suffix, StringComparison.Ordinal)) o.Add(name.Substring(0, name.Length - suffix.Length));
             }
-            o.Sort(StringComparer.Ordinal);
-            return o;
+            return new List<string>(o);
+        }
+
+        // Side files count: after a failed swap they can be the only copies of a record.
+        static readonly string[] KeySuffixes = { ".json", ".json.tmp", ".json.old", ".json.prev" };
+
+        static string FirstFile(string main)
+        {
+            foreach (var path in new[] { main, main + ".tmp", main + ".old", main + ".prev" })
+                if (File.Exists(path)) return path;
+            return null;
+        }
+
+        // True when a path other than skip is a usable envelope of the expected kind.
+        // A JSON object with the wrong kind or no data is not enough; keep the verified temp.
+        bool HasReadableCopyBesides(string skip, string main, JsonObject expected)
+        {
+            string kind = expected != null ? expected.Str("kind") : null;
+            foreach (var path in new[] { main, main + ".tmp", main + ".old", main + ".prev" })
+            {
+                if (path == skip) continue;
+                if (TryReadEnvelope(path, kind) != null) return true;
+            }
+            return false;
         }
 
         string PathFor(string key) => Path.Combine(dir, key + ".json");
+
+        // A complete envelope (kind + data) or a bare legacy blob (no kind). A kind without data is broken.
+        // When expectedKind is set, only that kind with data counts, so a wrong-kind main with a data
+        // object cannot hide a retained side file. Bare blobs stay accepted when no kind is requested
+        // (legacy career migration).
+        static bool IsUsableRecord(JsonObject env, string expectedKind = null)
+        {
+            if (env == null) return false;
+            if (expectedKind != null)
+                return env.Str("kind") == expectedKind && env.Obj("data") != null;
+            return string.IsNullOrEmpty(env.Str("kind")) || env.Obj("data") != null;
+        }
+
+        // A usable copy of this write must be an envelope of the expected kind, with data.
+        static JsonObject TryReadEnvelope(string path, string kind = null)
+        {
+            var env = TryParseFile(path);
+            if (env == null || string.IsNullOrEmpty(env.Str("kind")) || env.Obj("data") == null) return null;
+            if (kind != null && env.Str("kind") != kind) return null;
+            return env;
+        }
+
+        // Read failures (I/O, access) are treated as "not confirmed readable" so a failed write keeps the temp file.
+        static JsonObject TryParseFile(string path)
+        {
+            try
+            {
+                return TryParse(File.Exists(path) ? File.ReadAllText(path) : null);
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
 
         static JsonObject TryParse(string raw)
         {

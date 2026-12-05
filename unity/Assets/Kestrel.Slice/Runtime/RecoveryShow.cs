@@ -87,6 +87,23 @@ namespace Kestrel.Slice
         // Capture hooks (Kestrel.Capture.Tests AppStoreScreenshotTests). Nothing in play sets HoldForCapture.
         /// <summary>When set, the landing does not advance, so one moment can be shot at several screen sizes.</summary>
         public static bool HoldForCapture;
+
+        /// <summary>True while the pause menu (or a backgrounded app) holds the booster: no presented time passes
+        /// and the burn and tilt buttons read as released.</summary>
+        public bool Held { get; private set; }
+
+        /// <summary>The player's landing burn is open: a planned landing in its Landing phase, not yet down.
+        /// Boostback, entry, descent and expendable attempts fly themselves.</summary>
+        public bool BurnLive => armed && started && landing != null && !landing.Touched
+            && landing.Fate == BoosterFate.Planned && landing.Body.Phase == RecoveryPhase.Landing
+            && !landing.Concluding;
+
+        public void Hold(bool on)
+        {
+            Held = on;
+            ReportWatchdog.PlayerBurnHeld = on && BurnLive;
+            if (on) burnHeld = tiltLeftHeld = tiltRightHeld = false;
+        }
         /// <summary>The booster has separated and its landing is flying.</summary>
         public bool StartedForCapture => started;
         public RecoveryPhase PhaseForCapture => started && landing != null ? landing.Sample().Phase : RecoveryPhase.Idle;
@@ -160,6 +177,8 @@ namespace Kestrel.Slice
             if (stick != null) stick.style.display = DisplayStyle.None;
             if (burnPanel != null) burnPanel.style.display = DisplayStyle.None;
             burnHeld = tiltLeftHeld = tiltRightHeld = false;
+            Held = false;
+            ReportWatchdog.PlayerBurnHeld = false;
             if (deck != null) deck.gameObject.SetActive(false);
             if (plume != null) plume.gameObject.SetActive(false);
             RecoveryLog.Release();
@@ -167,7 +186,7 @@ namespace Kestrel.Slice
 
         public void Present(float dt)
         {
-            if (HoldForCapture) dt = 0f;
+            if (HoldForCapture || Held) dt = 0f;
             if (!armed || flight == null || flight.Sim == null || staging == null)
             {
                 SteerCamera = false;
@@ -197,6 +216,7 @@ namespace Kestrel.Slice
             PoseHardware(sample);
             PosePlume(sample);
             PoseDeck();
+            AnnounceHandOver(sample);
             Touch(pic, sample);
             Call(pic, sample);
             SteerCamera = pic.Follow && (sample.Phase != RecoveryPhase.Down || downAge < 8);
@@ -213,7 +233,7 @@ namespace Kestrel.Slice
         /// </summary>
         public StageSkipTarget SkipAdvance(double simSeconds)
         {
-            if (HoldForCapture || !(simSeconds > 0) || landing == null || !landing.Started || landing.Touched) return StageSkipTarget.None;
+            if (HoldForCapture || Held || !(simSeconds > 0) || landing == null || !landing.Started || landing.Touched) return StageSkipTarget.None;
             int maxSteps = (int)Math.Ceiling(simSeconds / RecoverySim.NearDt) + 8;
             var entered = landing.AdvanceSkip(Stick(), maxSteps, simSeconds);
             // A lost stage keeps its clock in lockstep, but its burns are not events the skip stops for.
@@ -453,12 +473,37 @@ namespace Kestrel.Slice
             {
                 puffed = true;
                 Burst(pic);
+                FeelTouchdown();
             }
             if (!boomed && !string.IsNullOrEmpty(pic.BoomKind))
             {
                 boomed = true;
                 Shatter(pic.BoomKind, sample);
             }
+        }
+
+        /// <summary>The burn panel became the player's: at the Landing phase, or for Engineer once the autopilot hands over.
+        /// An automatic Conclude still settling through Landing is not player control.</summary>
+        void AnnounceHandOver(in RecoverySample sample)
+        {
+            if (!BurnActive(sample) || landing.Concluding || (engineer && !manualBurn.HandedOver)) return;
+            FlightVoice.Say(FlightVoice.Moment.HandOver,
+                engineer ? "Landing burn. You have the throttle." : "Landing burn. You can burn and tilt.");
+        }
+
+        /// <summary>One haptic and one VoiceOver line for a shown booster's touchdown (a lost expendable stage gets neither).</summary>
+        void FeelTouchdown()
+        {
+            if (landing == null || !landing.ShowsLanding || landing.Verdict == null) return;
+            var verdict = landing.Verdict;
+            bool safe = verdict.Cause == null;
+            var haptic = safe ? Haptic.Payoff : Haptic.Warning;
+            HangarNative.Play(haptic, HangarFeel.Pattern(haptic, SliceData.Feel));
+            var score = LandingSkill.Score(verdict, craft);
+            string line = !safe ? "Booster lost. " + FlightDebrief.TitleOf(verdict.Cause) + "."
+                : score.Landed ? "Booster landed. " + score.Headline.TrimEnd('!').ToLowerInvariant() + ", " + score.Points + " out of 100."
+                : "Booster landed.";
+            FlightVoice.Say(FlightVoice.Moment.Touchdown, line);
         }
 
         void Burst(in RecoveryPicture pic)
@@ -887,6 +932,7 @@ namespace Kestrel.Slice
 
         void OnDestroy()
         {
+            ReportWatchdog.PlayerBurnHeld = false;
             for (int i = 0; i < owned.Count; i++)
                 if (owned[i] != null) Destroy(owned[i]);
             if (callout != null && callout.parent != null) callout.RemoveFromHierarchy();
