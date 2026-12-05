@@ -12,6 +12,40 @@ namespace Kestrel.Core.Economy
     public static class DebugMissionUnlock
     {
         public const string StartArg = "-khStartMission", UnlockAllArg = "-khUnlockAll";
+        /// <summary>Environment fallbacks. Unity's iOS player does not pass launch arguments to
+        /// Environment.GetCommandLineArgs, but simulator launch environment variables do reach the process.</summary>
+        public const string StartEnv = "KH_START_MISSION", UnlockAllEnv = "KH_UNLOCK_ALL";
+
+        /// <summary>
+        /// The command line plus the environment fallbacks as argument tokens:
+        /// KH_START_MISSION=KH-17 adds "-khStartMission KH-17"; KH_UNLOCK_ALL=1 (or true/yes) adds "-khUnlockAll".
+        /// </summary>
+        public static IReadOnlyList<string> WithEnvironment(IReadOnlyList<string> args, Func<string, string> getEnv)
+        {
+            var list = new List<string>();
+            if (args != null) list.AddRange(args);
+            if (getEnv == null) return list;
+            string start = getEnv(StartEnv);
+            if (!string.IsNullOrWhiteSpace(start)) { list.Add(StartArg); list.Add(start.Trim()); }
+            string all = getEnv(UnlockAllEnv);
+            if (all != null)
+            {
+                string v = all.Trim();
+                if (v == "1" || string.Equals(v, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(v, "yes", StringComparison.OrdinalIgnoreCase))
+                    list.Add(UnlockAllArg);
+            }
+            return list;
+        }
+
+        /// <summary>True when any token asks for a jump (cheap check before the save is touched).</summary>
+        public static bool Asked(IReadOnlyList<string> args)
+        {
+            if (args == null) return false;
+            foreach (var a in args)
+                if (a != null && (a.StartsWith(StartArg, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(a, UnlockAllArg, StringComparison.OrdinalIgnoreCase))) return true;
+            return false;
+        }
 
         /// <summary>
         /// The mission index (1-based) the command line asks to open, or 0 for none.

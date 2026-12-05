@@ -35,6 +35,22 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void Environment_FallbackAddsTokens()
+        {
+            var env = new System.Collections.Generic.Dictionary<string, string> { { "KH_START_MISSION", " KH-19 " } };
+            var args = DebugMissionUnlock.WithEnvironment(new[] { "app" }, k => env.TryGetValue(k, out var v) ? v : null);
+            Assert.IsTrue(DebugMissionUnlock.Asked(args));
+            Assert.AreEqual(19, DebugMissionUnlock.ParseTarget(args, Count));
+            env.Clear(); env["KH_UNLOCK_ALL"] = "1";
+            Assert.AreEqual(20, DebugMissionUnlock.ParseTarget(DebugMissionUnlock.WithEnvironment(new[] { "app" }, k => env.TryGetValue(k, out var v) ? v : null), Count));
+            env["KH_UNLOCK_ALL"] = "0";
+            var none = DebugMissionUnlock.WithEnvironment(new[] { "app" }, k => env.TryGetValue(k, out var v) ? v : null);
+            Assert.IsFalse(DebugMissionUnlock.Asked(none));
+            Assert.AreEqual(0, DebugMissionUnlock.ParseTarget(none, Count));
+            Assert.IsFalse(DebugMissionUnlock.Asked(DebugMissionUnlock.WithEnvironment(null, null)));
+        }
+
+        [Test]
         public void Parse_UnknownOrOutOfRange_IsIgnored()
         {
             Assert.AreEqual(0, Parse());

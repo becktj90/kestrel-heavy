@@ -25,7 +25,7 @@ The store build is the Unity project in `unity/` (portrait only, version 2.0.0, 
 
 ### QA launch args: start at a later mission
 
-For QA on fresh installs (e.g. Revyl cloud simulators), `-khStartMission KH-17` (also `-khStartMission=KH-17`, `kh-17`, `17` or `m17`) clears KH-1..KH-16 at launch as free passes, so the bank, part unlocks and credits match a played career, and opens KH-17. `-khUnlockAll` opens KH-20. It never lowers progress (a career already at or past the target is left alone) and logs one `[Kestrel] debug unlock: ...` line. The hook (`Kestrel.Game/Shell/DebugMissionUnlockBoot.cs`) only exists in the editor, development builds and the iOS Simulator export (`BuildScript.BuildIOSSimulator` adds `KH_DEBUG_UNLOCK` for that build only). The App Store/TestFlight export (`BuildIOS`) does not contain it.
+For QA on fresh installs (e.g. Revyl cloud simulators), `-khStartMission KH-17` (also `-khStartMission=KH-17`, `kh-17`, `17` or `m17`) clears KH-1..KH-16 at launch as free passes, so the bank, part unlocks and credits match a played career, and opens KH-17. `-khUnlockAll` opens KH-20. On iOS the player does not see launch arguments, so the same jump is also read from the environment: `KH_START_MISSION=KH-17` or `KH_UNLOCK_ALL=1` (e.g. `revyl device start --launch-env KH_START_MISSION=KH-17`). It never lowers progress (a career already at or past the target is left alone) and logs one `[Kestrel] debug unlock: ...` line. The hook (`Kestrel.Game/Shell/DebugMissionUnlockBoot.cs`) only exists in the editor, development builds and the iOS Simulator export (`BuildScript.BuildIOSSimulator` adds `KH_DEBUG_UNLOCK` for that build only). The App Store/TestFlight export (`BuildIOS`) does not contain it.
 
 ## Releasing to beckify.com
 

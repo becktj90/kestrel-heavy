@@ -1,4 +1,4 @@
-// QA-only: "-khStartMission KH-17" / "-khUnlockAll" jump a fresh career to a campaign mission so a
+// QA-only: "-khStartMission KH-17" / "-khUnlockAll" (or env KH_START_MISSION=KH-17 / KH_UNLOCK_ALL=1) jump a fresh career to a campaign mission so a
 // Revyl cloud simulator session (fresh install, 1 h cap) can reach KH-17..KH-20 without replaying KH-1..16.
 // Compiled only in the editor, development players, and the Revyl simulator export (BuildScript.BuildIOSSimulator
 // adds KH_DEBUG_UNLOCK for that one build). The App Store / TestFlight export (BuildIOS) has none of these defines,
@@ -30,12 +30,10 @@ namespace Kestrel.Game.Shell
 
         static void Run()
         {
-            string[] args = Environment.GetCommandLineArgs();
-            bool asked = false;
-            foreach (var a in args)
-                if (a != null && (a.StartsWith(DebugMissionUnlock.StartArg, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(a, DebugMissionUnlock.UnlockAllArg, StringComparison.OrdinalIgnoreCase))) asked = true;
-            if (!asked) return;
+            // iOS players do not forward launch arguments to GetCommandLineArgs, so the env vars
+            // (KH_START_MISSION / KH_UNLOCK_ALL, e.g. Revyl --launch-env) are read as well.
+            var args = DebugMissionUnlock.WithEnvironment(Environment.GetCommandLineArgs(), Environment.GetEnvironmentVariable);
+            if (!DebugMissionUnlock.Asked(args)) return;
 
             var campaign = ScreenStub.LoadCampaign();
             if (campaign == null) { Debug.Log("[Kestrel] debug unlock: no campaign, nothing done"); return; }
