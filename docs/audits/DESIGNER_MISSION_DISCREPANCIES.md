@@ -101,7 +101,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 | M-22 | Major | Physics | KH-5, 10, 14, 19 | Crossfeed has no performance effect | Open |
 | M-23 | Major | Physics | All | Fins weigh nothing, cost nothing, aren't drawn; count and size don't change drag | Open |
 | M-24 | Major | Designer | All | Separation chip writes stage 0 (ignored); "hot" impossible; no sepImpulse | Open |
-| M-25 | Major | Designer | All | One "−" on tank length empties the tank (1 kg) | Open |
+| M-25 | Major | Designer | All | One "−" on tank length empties the tank (1 kg) | Fixed (#573) |
 | M-26 | Major | Stepper | All | Picking a mission in the guided stepper doesn't set the mission orbit | Open |
 | M-27 | Major | Designer | All | Min-throttle lets solids and pressure-fed engines throttle | Open |
 | M-28 | Major | Validate | All | Gimbal 0° on stage 1 not treated as unguided | Open |
@@ -592,6 +592,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 - **Fix:** clamp the length at the dome length plus one step.
 - **Sources:** D-OPT-16.
 - **Confidence:** run.
+- **Status:** Fixed (#573). `SetTankLength` never goes below `HangarEditor.MinTankLength` (domes plus one 0.5 m step); a minus on a tank already that short is a no-op. Pinned by `HangarEditorTests.TankLength_*`.
 
 ### M-26 · Guided-stepper mission pick doesn't set the orbit
 - **Missions:** all.

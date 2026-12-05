@@ -141,6 +141,45 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void TankLength_ShrinkNeverEmptiesTheStage()
+        {
+            // Audit M-25 repro: workhorse stage 2 (3.7 m, 3 t) at about 1.5 m, shrunk to 1.2 m, used to set propMass to 1 kg.
+            var d = HangarFixtures.Template("workhorse");
+            var p = PartRef.Stage(1);
+            HangarEditor.SetPropMass(d, p, 3000);
+            double kg = Stage(d, 1).Num("propMass");
+            double len = HangarEditor.TankLength(C, Stage(d, 1));
+            Assert.AreEqual(3.7, Stage(d, 1).Num("diameter"));
+            Assert.AreEqual(3000, kg);
+            Assert.AreEqual(1.5, len, 0.15, "repro tank length");
+            Assert.AreEqual(0, HangarEditor.PropMassForLength(C, Stage(d, 1).Str("propellant"), 3.7, 1.2), "1.2 m is inside the domes");
+            var e = HangarEditor.SetTankLength(C, d, p, 1.2);
+            Assert.IsFalse(e.changed, "a tank already at the shortest length ignores minus");
+            Assert.AreEqual(kg, Stage(d, 1).Num("propMass"), "the load is untouched");
+            HangarEditor.SetTankLength(C, d, p, len - HangarEditor.TankLengthStepM);
+            Assert.AreEqual(kg, Stage(d, 1).Num("propMass"), "one stepper press is a no-op too");
+        }
+
+        [Test]
+        public void TankLength_ClampsAtTheDomesPlusOneStep()
+        {
+            var d = HangarFixtures.Template("workhorse");
+            var p = PartRef.Stage(1);
+            var s = Stage(d, 1);
+            double floor = HangarEditor.MinTankLength(C, s.Str("propellant"), s.Num("diameter"));
+            Assert.AreEqual(0.33 * 3.7 + HangarEditor.TankLengthStepM, floor, 1e-9);
+            HangarEditor.SetTankLength(C, d, p, 8);
+            Assert.IsTrue(HangarEditor.SetTankLength(C, d, p, 0.1).changed, "a long tank shrinks to the floor");
+            Assert.AreEqual(floor, HangarEditor.TankLength(C, s), 0.01, "stops at the domes plus one step");
+            double minLoad = HangarEditor.PropMassForLength(C, s.Str("propellant"), s.Num("diameter"), floor);
+            Assert.Greater(minLoad, 1000, "the shortest tank still holds a real load");
+            Assert.AreEqual(Math.Round(minLoad), s.Num("propMass"), 1);
+            Assert.IsFalse(HangarEditor.SetTankLength(C, d, p, floor - HangarEditor.TankLengthStepM).changed, "minus at the floor is a no-op");
+            Assert.Greater(s.Num("propMass"), DesignerLimits.Active.propMassMin);
+            Assert.IsTrue(HangarEditor.SetTankLength(C, d, p, floor + HangarEditor.TankLengthStepM).changed, "plus still works");
+        }
+
+        [Test]
         public void Tank_LengthAndDiameterEdits()
         {
             var d = HangarFixtures.Template("workhorse");
