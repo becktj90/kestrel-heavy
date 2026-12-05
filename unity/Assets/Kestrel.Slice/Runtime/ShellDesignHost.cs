@@ -12,7 +12,7 @@ namespace Kestrel.Slice
     public sealed class ShellDesignHost : MonoBehaviour
     {
         AudioListener shellListener; bool priorListener;
-        Camera shellCam; DisplayStyle prevDisplay;
+        Camera shellCam; StyleEnum<DisplayStyle> prevDisplay;
 
         void OnEnable()
         {
@@ -24,7 +24,7 @@ namespace Kestrel.Slice
                 shellListener = shellCam.GetComponent<AudioListener>();
                 if (shellListener != null) { priorListener = shellListener.enabled; shellListener.enabled = false; }
             }
-            if (shell.Root != null) { prevDisplay = shell.Root.resolvedStyle.display; shell.Root.style.display = DisplayStyle.None; }
+            if (shell.Root != null) { prevDisplay = shell.Root.style.display; shell.Root.style.display = DisplayStyle.None; }
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
