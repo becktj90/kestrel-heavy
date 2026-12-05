@@ -171,7 +171,7 @@
         "codex": ["codex.count.ch4.s1.load"]
       },
       "visibility":"standard",
-      "economy": {"costOnDone":13743000,"refundOnScrub":0,"currency":"Kc"},
+      "economy": {"costOnDone":12725000,"refundOnScrub":0,"currency":"Kc"},
       "strings": {
         "name":"Booster methane load",
         "short":"CH4 s1",
@@ -1469,7 +1469,7 @@
         "codex": ["codex.scrub"]
       },
       "visibility":"kid",
-      "economy": {"costOnDone":0,"refundOnScrub":18833000,"currency":"Kc"},
+      "economy": {"costOnDone":0,"refundOnScrub":17815000,"currency":"Kc"},
       "strings": {
         "name":"Scrub",
         "short":"Scrub",

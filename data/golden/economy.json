@@ -84,10 +84,10 @@
     }
    },
    "out": {
-    "recurring": 3523017644,
+    "recurring": 3522258644,
     "dev": 3619960081,
-    "total": 7142977725,
-    "perKg": 440377,
+    "total": 7142218725,
+    "perKg": 440282,
     "lines": [
      {
       "cat": "engines",
@@ -104,7 +104,7 @@
      {
       "cat": "propellant",
       "label": "Core: RP-1 / LOX",
-      "amount": 9867000,
+      "amount": 9108000,
       "group": "stage0"
      },
      {
@@ -212,7 +212,7 @@
     "byCategory": {
      "engines": 1744565095,
      "structure": 968244349,
-     "propellant": 30208200,
+     "propellant": 29449200,
      "avionics": 250000000,
      "recovery": 150000000,
      "ops": 380000000
@@ -1606,10 +1606,10 @@
     }
    },
    "out": {
-    "recurring": 2140688562,
+    "recurring": 2139625962,
     "dev": 3619960081,
-    "total": 5760648643,
-    "perKg": 203875,
+    "total": 5759586043,
+    "perKg": 203774,
     "lines": [
      {
       "cat": "engines",
@@ -1626,7 +1626,7 @@
      {
       "cat": "propellant",
       "label": "Stage 1: RP-1 / LOX",
-      "amount": 13206600,
+      "amount": 12144000,
       "group": "stage0"
      },
      {
@@ -1716,7 +1716,7 @@
     "byCategory": {
      "engines": 787628513,
      "structure": 616817449,
-     "propellant": 16242600,
+     "propellant": 15180000,
      "avionics": 250000000,
      "recovery": 150000000,
      "ops": 320000000
@@ -2109,10 +2109,10 @@
     }
    },
    "out": {
-    "recurring": 5040678607,
+    "recurring": 5039660607,
     "dev": 42378269712,
-    "total": 47418948319,
-    "perKg": 336045,
+    "total": 47417930319,
+    "perKg": 335977,
     "lines": [
      {
       "cat": "engines",
@@ -2129,7 +2129,7 @@
      {
       "cat": "propellant",
       "label": "Booster: CH4 / LOX",
-      "amount": 13743000,
+      "amount": 12725000,
       "group": "stage0"
      },
      {
@@ -2219,7 +2219,7 @@
     "byCategory": {
      "engines": 3894456990,
      "structure": 407388617,
-     "propellant": 18833000,
+     "propellant": 17815000,
      "avionics": 250000000,
      "recovery": 150000000,
      "ops": 320000000
@@ -2311,10 +2311,10 @@
     ]
    },
    "out": {
-    "recurring": 2992383384,
+    "recurring": 2991624384,
     "dev": 1760532378,
-    "total": 4752915762,
-    "perKg": 374048,
+    "total": 4752156762,
+    "perKg": 373953,
     "lines": [
      {
       "cat": "engines",
@@ -2331,7 +2331,7 @@
      {
       "cat": "propellant",
       "label": "Core: RP-1 / LOX",
-      "amount": 9867000,
+      "amount": 9108000,
       "group": "stage0"
      },
      {
@@ -2429,7 +2429,7 @@
     "byCategory": {
      "engines": 1213930835,
      "structure": 968244349,
-     "propellant": 30208200,
+     "propellant": 29449200,
      "avionics": 250000000,
      "recovery": 150000000,
      "ops": 380000000
@@ -3851,10 +3851,10 @@
     ]
    },
    "out": {
-    "recurring": 1844616082,
+    "recurring": 1843553482,
     "dev": 1760532378,
-    "total": 3605148460,
-    "perKg": 175678,
+    "total": 3604085860,
+    "perKg": 175577,
     "lines": [
      {
       "cat": "engines",
@@ -3871,7 +3871,7 @@
      {
       "cat": "propellant",
       "label": "Stage 1: RP-1 / LOX",
-      "amount": 13206600,
+      "amount": 12144000,
       "group": "stage0"
      },
      {
@@ -3951,7 +3951,7 @@
     "byCategory": {
      "engines": 491556033,
      "structure": 616817449,
-     "propellant": 16242600,
+     "propellant": 15180000,
      "avionics": 250000000,
      "recovery": 150000000,
      "ops": 320000000
@@ -4352,10 +4352,10 @@
     ]
    },
    "out": {
-    "recurring": 5040678607,
+    "recurring": 5039660607,
     "dev": 42228269712,
-    "total": 47268948319,
-    "perKg": 336045,
+    "total": 47267930319,
+    "perKg": 335977,
     "lines": [
      {
       "cat": "engines",
@@ -4372,7 +4372,7 @@
      {
       "cat": "propellant",
       "label": "Booster: CH4 / LOX",
-      "amount": 13743000,
+      "amount": 12725000,
       "group": "stage0"
      },
      {
@@ -4457,7 +4457,7 @@
     "byCategory": {
      "engines": 3894456990,
      "structure": 407388617,
-     "propellant": 18833000,
+     "propellant": 17815000,
      "avionics": 250000000,
      "recovery": 150000000,
      "ops": 320000000

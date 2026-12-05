@@ -105,7 +105,8 @@ export function priceDesign(design, companyState = {}) {
       if (!devDone.has(e.id)) { devDone.add(e.id); devLines.push({ cat: 'engines', label: `Develop ${e.label}`, amount: engineDevCost(e) }); }
     }
     add('structure', `${p.label}: tanks & structure`, structureCost(p, sf) * p.n, p.key);
-    add('propellant', `${p.label}: ${PROPELLANT_BY_ID[p.propellant]?.label || p.propellant}`, propellantCost(p.propellant, (p.propMass + (p.landingPropMass || 0))) * p.n, p.key);
+    // M-20: landingPropMass is part of propMass (vehicle/mass.js), so price propMass once.
+    add('propellant', `${p.label}: ${PROPELLANT_BY_ID[p.propellant]?.label || p.propellant}`, propellantCost(p.propellant, p.propMass) * p.n, p.key);
   }
   // Fairing
   const mass = vehicleMass(design);

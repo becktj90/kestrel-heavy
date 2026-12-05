@@ -111,7 +111,8 @@ namespace Kestrel.Core.Economy
                 }
                 Add("structure", $"{g.label}: tanks & structure", StructureCost(c, d, p, sf) * g.n, g.key);
                 string plabel = c.PropellantById.TryGetValue(p.propellant ?? "", out var pr) ? pr.label : p.propellant;
-                Add("propellant", $"{g.label}: {plabel}", PropellantCost(c, p.propellant, p.propMass + p.landingPropMass) * g.n, g.key);
+                // M-20: landingPropMass is part of propMass (Mass.cs), so price propMass once.
+                Add("propellant", $"{g.label}: {plabel}", PropellantCost(c, p.propellant, p.propMass) * g.n, g.key);
             }
             var mass = Mass.Of(c, d);
             var S = c.Econ.Obj("structure");
