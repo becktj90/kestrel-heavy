@@ -88,13 +88,13 @@ namespace Kestrel.Slice
         {
             if (Said(m) || string.IsNullOrEmpty(text)) return;
             said |= 1 << (int)m;
-            // A later terminal moment (loss then touchdown in one frame, or the reverse) must
-            // keep the line already spoken, the same way Report already prepends carry.
-            if ((m == Moment.Touchdown || m == Moment.Lost) && carry != null && Time.unscaledTime - carryAt < CarrySeconds)
+            // A later announcement in the carry window (HandOver or Report after a loss, or
+            // a second terminal moment) must keep the line already spoken; Lost cannot retry.
+            bool terminal = m == Moment.Touchdown || m == Moment.Lost;
+            if (carry != null && Time.unscaledTime - carryAt < CarrySeconds
+                && (terminal || m == Moment.Report || m == Moment.HandOver))
                 text = carry + " " + text;
-            if (m == Moment.Touchdown || m == Moment.Lost) { carry = text; carryAt = Time.unscaledTime; }
-            else if (m == Moment.Report && carry != null && Time.unscaledTime - carryAt < CarrySeconds)
-                text = carry + " " + text;
+            if (terminal) { carry = text; carryAt = Time.unscaledTime; }
             HangarNative.Announce(text);
         }
     }

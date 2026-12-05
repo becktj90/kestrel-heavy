@@ -141,6 +141,17 @@ namespace Kestrel.Game.Tests
         }
 
         [Test]
+        public void FlightVoice_SameFrameLossThenHandOver_KeepsTheLossInTheAnnouncement()
+        {
+            FlightVoice.NewFlight();
+            FlightVoice.Say(FlightVoice.Moment.Lost, "Vehicle lost. Tank burst.");
+            FlightVoice.Say(FlightVoice.Moment.HandOver, "Landing burn. You can burn and tilt.");
+            Assert.AreEqual("Vehicle lost. Tank burst. Landing burn. You can burn and tilt.", HangarNative.LastAnnouncement);
+            FlightVoice.Say(FlightVoice.Moment.Report, "Flight report. Mission complete.");
+            Assert.AreEqual("Vehicle lost. Tank burst. Flight report. Mission complete.", HangarNative.LastAnnouncement);
+        }
+
+        [Test]
         public void U1Wording_IsTheHangarTable()
         {
             Assert.AreSame(KidWords.Table, DesignerValidation.KidWording);
