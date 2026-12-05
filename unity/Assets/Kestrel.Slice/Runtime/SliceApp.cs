@@ -2198,9 +2198,8 @@ namespace Kestrel.Slice
             }
             if (again != null)
             {
-                // #431 climax: MECO reveals BACK TO DESIGN, but during the time-warped coast the report is on its way
-                // and any tap skips the coast; the exit sat over the climax frame (climax-apogee.png). It comes back
-                // when the coast ends.
+                // #431 climax: during the time-warped coast (and the transfer burn, #591) the report is on its way and any
+                // tap skips the coast, so the exit stays off the climax frame (climax-apogee.png).
                 bool coasting = flight != null && (flight.Coasting || flight.BurnPlaying);
                 if (ascent && !coasting) again.style.visibility = StyleKeyword.Null;
                 else again.style.visibility = Visibility.Hidden;
@@ -2236,12 +2235,13 @@ namespace Kestrel.Slice
             }
             if (hThr != null) hThr.text = $"THR {flight.ThrustFraction * 100:F0}%";
             if (hDr != null) hDr.text = $"DR {flight.Downrange / 1000:F1} km";
-            if (flight.Lost) { if (hMsg != null) hMsg.text = "Vehicle lost"; again?.RemoveFromClassList("hidden"); }
+            if (flight.Lost) { if (hMsg != null) hMsg.text = "Vehicle lost"; }
             else if (!flight.Running && !flight.Meco && flight.Sim.Done)
             {
                 if (hMsg != null) hMsg.text = "Flight ended before MECO";
-                again?.RemoveFromClassList("hidden");
             }
+            bool ended = flight.Lost || (!flight.Running && flight.Sim.Done);
+            again?.EnableInClassList("hidden", !BoosterHud.ShowsBackToDesign(ended, RecoveryLog.Active));
         }
 
         void TickCount()
@@ -2507,7 +2507,6 @@ namespace Kestrel.Slice
         {
             if (submitted) return; submitted = true;
             hMsg.text = $"MECO  ·  {f.Altitude / 1000:F1} km  ·  {f.Speed:N0} m/s";
-            again.RemoveFromClassList("hidden");
             // A test flight is not a scored flight (DECISIONS #102): nothing leaves the device.
             if (GameSession.IsTestFlight) return;
             bool ok = await GameCenterBridge.TrySubmitScore(GameCenterBridge.MecoAltitudeBoard, (long)System.Math.Round(f.Altitude));
