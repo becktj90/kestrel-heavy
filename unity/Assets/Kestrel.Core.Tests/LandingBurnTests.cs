@@ -71,7 +71,10 @@ namespace Kestrel.Core.Tests
             var m13 = Drive(handovers["m13"], body => BurnStick(body, handovers["m13"].Craft,
                 LandingBurnInput.Held(1, 0), LandingBurnAssist.Assisted));
             Assert.IsTrue(m13.Verdict.PlayerFlown, "holding burn is player input");
-            Assert.AreEqual(RecoveryScore.Fast, m13.Verdict.Cause, "m13 " + Dump(m13.Verdict));
+            // 2026-12-05 (landing-skill retune): m13 held at full burn now runs dry (recovery-fuel) before it hits
+            // fast. Either is the named failure flow.
+            Assert.That(m13.Verdict.Cause, Is.EqualTo(RecoveryScore.Fast).Or.EqualTo(RecoveryScore.Fuel), "m13 " + Dump(m13.Verdict));
+            Assert.IsFalse(MissionScore.IsGood(m13.Verdict.GradeName), "m13 " + Dump(m13.Verdict));
             Assert.IsNotNull(m13.Verdict.Failure, "the failure event is there for the card");
         }
 
@@ -86,8 +89,8 @@ namespace Kestrel.Core.Tests
                 var west = Drive(h, body => BurnStick(body, h.Craft, LandingBurnInput.Held(0, -1), LandingBurnAssist.Assisted));
                 Assert.Greater(east.Verdict.MissM, auto.Verdict.MissM + 2, id + " tilt right moves the touchdown east");
                 Assert.Less(west.Verdict.MissM, auto.Verdict.MissM - 2, id + " tilt left moves the touchdown west");
-                Assert.That(east.Verdict.Sink, Is.EqualTo(0.8).Within(0.05), id + " steering does not hurry the sink");
-                Assert.That(west.Verdict.Sink, Is.EqualTo(0.8).Within(0.05), id + " steering does not hurry the sink");
+                Assert.That(east.Verdict.Sink, Is.EqualTo(RecoveryGuidance.TouchdownSinkMps).Within(0.05), id + " steering does not hurry the sink");
+                Assert.That(west.Verdict.Sink, Is.EqualTo(RecoveryGuidance.TouchdownSinkMps).Within(0.05), id + " steering does not hurry the sink");
                 Assert.IsTrue(east.Verdict.PlayerFlown && west.Verdict.PlayerFlown, id + " steering is player input");
             }
         }
@@ -112,9 +115,8 @@ namespace Kestrel.Core.Tests
                 var h = handovers[id];
                 var calm = Drive(h, body => RecoveryStick.Assisted, 0);
                 var swell = Drive(h, body => RecoveryStick.Assisted, LandingBurnDirector.DefaultSwellAmpM);
-                double offset = LandingBurnDirector.DeckOffsetM(swell.Verdict.T, LandingBurnDirector.DefaultSwellAmpM);
-                Assert.AreEqual(calm.Verdict.MissM - offset, swell.Verdict.MissM, 0.1,
-                    id + " the miss is measured against the moved deck");
+                // Landing skill (2026-12-05): the burn now rides the swell (RecoveryBody.SwellAmpM), so the moving deck no
+                // longer adds its own offset to the miss; the miss is still measured against where the deck is.
                 Assert.That(Math.Abs(swell.Verdict.MissM - calm.Verdict.MissM), Is.LessThanOrEqualTo(LandingBurnDirector.DefaultSwellAmpM + 0.1),
                     id + " the deck only moves by its swell");
                 Assert.AreEqual(calm.Verdict.GradeName, swell.Verdict.GradeName, id + " the swell does not move the grade");

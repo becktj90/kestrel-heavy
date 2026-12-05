@@ -23,6 +23,9 @@ namespace Kestrel.Core.Flight
         public bool AimSet;
         /// <summary>Body time the aim opened: the wind carries the stage out over <see cref="RecoverySim.DriftRampSec"/>.</summary>
         public double AimT;
+        /// <summary>How fast the player's TILT is moving the aim point this step (m/s, + east), so the burn leads it
+        /// instead of trailing it and overshooting when the thumb lets go.</summary>
+        public double AimRateMps;
     }
 
     public static class RecoverySim
@@ -47,7 +50,7 @@ namespace Kestrel.Core.Flight
         /// leaves the centre.</summary>
         public const double DriftRampSec = 4;
         /// <summary>How fast a held TILT moves the aim point (m/s): a couple of seconds of thumb takes out the drift.</summary>
-        public const double TrimMps = 6;
+        public const double TrimMps = 4;
         /// <summary>The furthest the aim point can be trimmed: past the deck's edge, so steering the wrong way all
         /// the way down misses, softly and upright.</summary>
         public const double TrimLimitM = 48;
@@ -243,13 +246,16 @@ namespace Kestrel.Core.Flight
 
         static void Trim(ref RecoveryBody body, double steer, double dt)
         {
+            body.AimRateMps = 0;
             if (body.Phase != RecoveryPhase.Landing || !body.AimSet || double.IsNaN(steer) || steer == 0) return;
             if (steer > 1) steer = 1;
             else if (steer < -1) steer = -1;
-            double aim = body.AimOffsetM + steer * TrimMps * dt;
+            double before = body.AimOffsetM;
+            double aim = before + steer * TrimMps * dt;
             if (aim > TrimLimitM) aim = TrimLimitM;
             else if (aim < -TrimLimitM) aim = -TrimLimitM;
             body.AimOffsetM = aim;
+            body.AimRateMps = (aim - before) / dt;
         }
 
         public static double ImpactArc(RecoveryBody body, in RecoveryCraft craft)

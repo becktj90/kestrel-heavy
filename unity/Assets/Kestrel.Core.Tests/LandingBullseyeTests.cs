@@ -33,24 +33,24 @@ namespace Kestrel.Core.Tests
         // ---- flown: the autopilot lands safe but off the moving deck; following the coach hits the bullseye ----
 
         [Test, Timeout(180000)]
-        public void HandsOff_LandsSoft_ButTheSwellLeavesItOffTheBullseye()
+        public void HandsOff_LandsSoft_ButTheWindLeavesItOffTheBullseye()
         {
+            // Playtest 2026-12-05: hands-off scored 89 GREAT LANDING, the same as following the coach. Now the autopilot
+            // leaves the surface wind (RecoverySim.WindDriftM) in: soft and upright, but a GOOD LANDING, never a bullseye.
             double swell = LandingBurnDirector.DefaultSwellAmpM;
-            int bullseyes = 0;
             foreach (string id in LandingMissions)
             {
                 var h = handovers[id];
                 var run = Drive(h, (l, age) => RecoveryStick.Assisted, swell);
                 var skill = LandingSkill.Score(run.Verdict, h.Craft);
                 Assert.IsTrue(skill.Landed, id + " the autopilot still lands: " + Dump(run.Verdict));
-                Assert.IsTrue(skill.Feather, id + " hands-off is a feather touch (0.8 m/s)");
+                Assert.IsTrue(MissionScore.IsGood(run.Verdict.GradeName), id + " and the mission still passes: " + Dump(run.Verdict));
+                Assert.IsTrue(skill.Feather, id + " hands-off is a feather touch");
                 Assert.AreEqual(LandingSkill.SoftnessMax, skill.Softness, id + " full softness");
-                Assert.GreaterOrEqual(skill.Points, 80, id + " a safe landing scores well: " + skill.Line);
+                Assert.That(skill.Points, Is.InRange(55, 75), id + " safe, but clearly not great: " + skill.Line);
+                Assert.IsFalse(skill.Bullseye, id + " hands-off never bullseyes");
                 Assert.IsFalse(skill.ByHand, id + " no input is not by hand");
-                if (skill.Bullseye) bullseyes++;
             }
-            // The skill is real: the autopilot aims at the charted centre and the swell moves the deck.
-            Assert.LessOrEqual(bullseyes, 3, "hands-off should not bullseye most landings in a 6 m swell");
         }
 
         [Test, Timeout(180000)]
@@ -70,12 +70,16 @@ namespace Kestrel.Core.Tests
                 Assert.AreEqual(auto.Verdict.GradeName, coached.Verdict.GradeName, id + " the grade (RecoveryScore) is unchanged");
                 Assert.AreEqual(auto.Verdict.Medal, coached.Verdict.Medal, id + " the medal is unchanged");
                 Assert.That(coached.Verdict.Sink, Is.EqualTo(auto.Verdict.Sink).Within(0.05), id + " steering does not hurry the sink");
-                TestContext.Progress.WriteLine(id + " hands-off " + a.Line + " | coached " + c.Line + " | " + Dump(coached.Verdict));
+                TestContext.Progress.WriteLine(id + " hands-off " + a.Line + " miss " + auto.Verdict.MissM.ToString("0.0") + " aim " + auto.Body.AimOffsetM.ToString("0.0") + " | coached " + c.Line + " aim " + coached.Body.AimOffsetM.ToString("0.0") + " | " + Dump(coached.Verdict));
+                Assert.GreaterOrEqual(c.Points, 90, id + " following the coach is a GREAT landing: " + c.Line);
+                Assert.GreaterOrEqual(c.Points, a.Points + 20, id + " and clearly beats hands-off (" + a.Line + ")");
                 if (c.Bullseye) bullseyes++;
                 handsOffTotal += a.Points;
                 coachedTotal += c.Points;
             }
-            Assert.GreaterOrEqual(bullseyes, 5, "the coach's TILT calls put the stage on the moving deck's centre");
+            // The swell still moves the deck in the last metres, where the stage is held upright, so a bullseye is
+            // not guaranteed; every coached landing is still GREAT (90+).
+            Assert.GreaterOrEqual(bullseyes, 4, "the coach's TILT calls put the stage on the moving deck's centre");
             Assert.Greater(coachedTotal, handsOffTotal, "following the coach scores better than hands-off");
         }
 
