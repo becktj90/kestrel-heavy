@@ -66,15 +66,9 @@ namespace Kestrel.Slice.DesignerV3
         public static Edit SetRecoveryMode(JsonObject d, string mode)
             => HangarEditor.SetRecoveryMode(d, mode);
 
+        /// <summary>Delegates to <see cref="HangarEditor.SetLegsKind"/>, which writes <c>legs.kind</c> (the key physics reads; audit M-17).</summary>
         public static Edit SetLegsKind(JsonObject d, string kind)
-        {
-            var landing = d.Obj("landing");
-            if (landing == null) { landing = new JsonObject(); JsonMut.Set(d, "landing", landing); }
-            string from = landing.Str("legsKind") ?? "light";
-            JsonMut.Set(landing, "legs", true);
-            JsonMut.Set(landing, "legsKind", kind ?? "light");
-            return new Edit("Legs", from, kind ?? "light");
-        }
+            => HangarEditor.SetLegsKind(d, kind);
 
         /// <summary>Chamber pressure the Engines tab shows: an edited engineParams.pc, otherwise the catalog engine.</summary>
         public static double ShownPc(Catalog c, JsonObject design, int stage)

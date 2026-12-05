@@ -281,6 +281,8 @@ namespace Kestrel.Core.Vehicle
             }
             var l = o.Obj("landing"); if (l != null) { d.legs = l.Bool("legs"); d.gridFins = l.Bool("gridFins"); d.rcs = l.Bool("rcs"); }
             var legs = o.Obj("legs"); if (legs != null && legs.ContainsKey("kind")) d.legsKind = legs.Str("kind");
+            // M-17: the v3 legs chip used to write landing.legsKind. Read it when legs.kind is absent so those saves keep their legs.
+            else if (l != null && l.ContainsKey("legsKind") && l["legsKind"] is string oldKind) d.legsKind = oldKind;
             if (DesignJson.Take(o, "gridFinDeployAltM", out d.gridFinDeployAltM)) d.gridFinDeployAltSet = true;
             var recovery = o.Obj("recovery"); if (recovery != null && recovery.ContainsKey("mode")) d.recoveryMode = recovery.Str("mode");
             if (DesignJson.Take(o, "landingReserveFraction", out d.landingReserveFraction)) d.landingReserveSet = true;

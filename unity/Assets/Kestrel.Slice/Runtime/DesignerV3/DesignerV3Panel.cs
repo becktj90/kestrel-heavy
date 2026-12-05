@@ -1332,7 +1332,7 @@ namespace Kestrel.Slice.DesignerV3
                 {
                     new HangarUi.Choice("light", "Light (2 m/s)"), new HangarUi.Choice("heavy", "Heavy (4 m/s)"),
                 };
-                content.Add(ui.Chips("Legs", legs, () => D.Obj("landing")?.Str("legsKind") ?? "light",
+                content.Add(ui.Chips("Legs", legs, () => HangarEditor.LegsKind(D),
                     id => Do(d => DesignerV3Edits.SetLegsKind(d, id)), refreshers));
             }
         }

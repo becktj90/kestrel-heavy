@@ -93,7 +93,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 | M-14 | Major | Readout | KH-10, KH-19 | Landing "need" read at booster burnout instead of core burnout | Open |
 | M-15 | Major | Readout | KH-9, 10, 17–20 | Designer counts strap-on landing fuel and boil-off as ascent propellant | Open |
 | M-16 | Major | UI | All | v3 strip and Hangar show different Speed %, cost (×100,000) and budget | Open |
-| M-17 | Major | Designer | All | Legs light/heavy chip writes `landing.legsKind`; physics reads `legs.kind` | Open |
+| M-17 | Major | Designer | All | Legs light/heavy chip writes `landing.legsKind`; physics reads `legs.kind` | Fixed (#572) |
 | M-18 | Major | Designer | All | Tank Pressure knob cuts stage dry mass about 13× on first touch | Open |
 | M-19 | Major | Designer | All | Guidance steppers show defaults the sim doesn't use; clamps differ from limits; no turnShape control | Open |
 | M-20 | Major | Economy | Landing missions | Landing propellant priced twice | Fixed (#574) |
@@ -513,6 +513,7 @@ Paths are relative to the repo root. `Core/` = `unity/Assets/Kestrel.Core/`, `Sl
 - **Fix:** write `legs.kind`, and make Mass use `RecoveryModel.LegDryFraction`.
 - **Sources:** D-OPT-05.
 - **Confidence:** run.
+- **Status:** Fixed (#572). `HangarEditor.SetLegsKind` writes `legs.kind` (the v3 chip delegates to it and moves an old `landing.legsKind`), `Design.FromJson` still reads the old key, and `Mass` (C# and JS) uses the kind's leg fraction. Pinned by `LegsKindTests`.
 
 ### M-18 · Tank pressure knob changes the mass model
 - **Missions:** all.

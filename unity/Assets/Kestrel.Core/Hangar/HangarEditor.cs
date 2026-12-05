@@ -448,6 +448,38 @@ namespace Kestrel.Core.Hangar
             return new Edit("Booster crossfeed", OnOff(!on), OnOff(on));
         }
 
+        /// <summary>The landing-leg kind the design flies: <c>legs.kind</c> (what <see cref="Design.FromJson"/> reads),
+        /// else the old <c>landing.legsKind</c> the chip used to write (audit M-17), else "light".</summary>
+        public static string LegsKind(JsonObject d)
+        {
+            if (d == null) return "light";
+            var legs = d.Obj("legs");
+            if (legs != null && legs.Str("kind") is string k && k.Length > 0) return k;
+            var landing = d.Obj("landing");
+            if (landing != null && landing.Str("legsKind") is string old && old.Length > 0) return old;
+            return "light";
+        }
+
+        /// <summary>Light (2 m/s, +6% dry) or heavy (4 m/s, +9% dry) legs. Writes <c>legs.kind</c>, arms the legs, and
+        /// moves a stale <c>landing.legsKind</c> into it so the design has one key (audit M-17).</summary>
+        public static Edit SetLegsKind(JsonObject d, string kind)
+        {
+            if (d == null) return Edit.None;
+            string want = kind == "heavy" ? "heavy" : "light";
+            string from = LegsKind(d);
+            var landing = d.Obj("landing");
+            if (landing == null) { landing = new JsonObject(); Set(d, "landing", landing); }
+            bool armed = landing.Bool("legs");
+            var legs = d.Obj("legs");
+            bool stale = landing.ContainsKey("legsKind");
+            if (from == want && armed && legs != null && legs.Str("kind") == want && !stale) return Edit.None;
+            if (stale) landing.Remove("legsKind");
+            Set(landing, "legs", true);
+            if (legs == null) { legs = new JsonObject(); Set(d, "legs", legs); }
+            Set(legs, "kind", want);
+            return new Edit("Legs", from, want);
+        }
+
         // ---------------- fairing and payload ----------------
 
         public static Edit SetFairingLength(JsonObject d, double m)
