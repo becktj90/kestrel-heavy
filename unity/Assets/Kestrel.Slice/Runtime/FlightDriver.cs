@@ -49,6 +49,19 @@ namespace Kestrel.Slice
             if (on) CancelSkip();
         }
 
+        readonly Kestrel.Core.Flight.PromptStallWatchdog promptStall = new Kestrel.Core.Flight.PromptStallWatchdog();
+        /// <summary>Stalled-call rescues this flight (PlayMode asserts a normal flight needs none).</summary>
+        public int PromptStallRescues => promptStall.Fired;
+
+        void ResolveStalledCalls()
+        {
+            var open = Decisions.OpenPrompts();
+            Debug.LogWarning("[Kestrel] flight clock stopped behind " + open.Length + " open call(s) for "
+                + Kestrel.Core.Flight.PromptStallWatchdog.StallAfterSeconds + " s at T+" + Sim.T.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                + "; taking the autopilot action");
+            for (int i = 0; i < open.Length; i++) Decisions.Skip(open[i].Call);
+        }
+
         // ---- Skip to next stage (DECISIONS #78) ----
         bool skipping;
         StageSkipTarget skipTarget = StageSkipTarget.None;
@@ -298,6 +311,7 @@ namespace Kestrel.Slice
             CinematicSink.VehicleRadiusM = Kestrel.Kit.FlightSinkMath.VehicleRadiusM(WidestDiameterM(d));
             Running = true;
             Held = false; // a new ascent must not inherit a pause Hold (frozen hop, no report)
+            promptStall.Reset();
             departureRow = GameSession.IsTestFlight ? null : aimed;
             Departure.Reset();
             clock = 0; Meco = false; Result = null; pending = null; Coast = null; coastOver = false; CoastWall = 0; CoastEnd = null; coastArmedAt = double.NaN; coastWatchAt = double.NaN; coastWatch = 0; OriginX = OriginY = 0; Rebases = 0; prevX = prevY = 0;
@@ -378,6 +392,10 @@ namespace Kestrel.Slice
                 StepCoast(frame, unscaled);
                 return;
             }
+            // Outcome guard: a call left open while the sim clock does not move can never resolve (its window and
+            // Auto-assist both run on sim time). Take the autopilot action after PromptStallWatchdog.StallAfterSeconds.
+            if (promptStall.Tick(!Held && !skipping && Decisions != null && !Sim.Done, Decisions != null ? Decisions.OpenCount : 0, Sim.T, Time.unscaledTime))
+                ResolveStalledCalls();
             if (Held) return;
             SkipAdvancedSimS = 0;
             if (skipping)
