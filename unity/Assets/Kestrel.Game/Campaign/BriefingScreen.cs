@@ -64,6 +64,7 @@ namespace Kestrel.Game.MissionSelect
 
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "briefing-scroll" };
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;   // no grey desktop bar; drag still scrolls
             scroll.style.flexGrow = 1;
             scroll.style.flexShrink = 1;
             if (!string.IsNullOrEmpty(board.Form))

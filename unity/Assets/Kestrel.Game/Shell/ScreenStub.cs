@@ -355,36 +355,46 @@ namespace Kestrel.Game.Shell
         /// <summary>Cleared flights, bank and patches for the home record. A missing save is a fresh career.</summary>
         public static string HomeRecordLine()
         {
-            var campaign = LoadCampaign();
-            long minor = MissionMapCopy.MinorPerKcFallback;
-            int cleared = 0;
-            long bank = 0;
-            if (campaign != null)
-            {
-                try
-                {
-                    string root = RepoRoot();
-                    if (!string.IsNullOrEmpty(root))
-                    {
-                        string path = Path.Combine(root, "data", "campaign.json");
-                        if (File.Exists(path)) minor = MissionMapText.MinorPerKc(File.ReadAllText(path));
-                    }
-                    else
-                    {
-                        var asset = Resources.Load<TextAsset>("KestrelData/campaign");
-                        if (asset != null) minor = MissionMapText.MinorPerKc(asset.text);
-                    }
-                    string dir = Path.Combine(Application.persistentDataPath, "saves");
-                    var snap = MissionProgress.ReadSave(campaign, dir, minor);
-                    if (snap.Career != null)
-                    {
-                        cleared = snap.Career.Cleared < 0 ? 0 : snap.Career.Cleared;
-                        bank = snap.Career.BankMinor < 0 ? 0 : snap.Career.BankMinor;
-                    }
-                }
-                catch (Exception) { cleared = 0; bank = 0; }
-            }
+            ReadCareer(out int cleared, out long bank, out long minor);
             return HomeRecord.Line(cleared, bank, minor, cleared);
+        }
+
+        /// <summary>The career bank in whole Kc: the one bank Home shows and the report card settles.</summary>
+        public static long CareerBankKc()
+        {
+            ReadCareer(out _, out long bank, out long minor);
+            return HomeRecord.BankKc(bank, minor);
+        }
+
+        static void ReadCareer(out int cleared, out long bankMinor, out long minorPerKc)
+        {
+            var campaign = LoadCampaign();
+            minorPerKc = MissionMapCopy.MinorPerKcFallback;
+            cleared = 0;
+            bankMinor = 0;
+            if (campaign == null) return;
+            try
+            {
+                string root = RepoRoot();
+                if (!string.IsNullOrEmpty(root))
+                {
+                    string path = Path.Combine(root, "data", "campaign.json");
+                    if (File.Exists(path)) minorPerKc = MissionMapText.MinorPerKc(File.ReadAllText(path));
+                }
+                else
+                {
+                    var asset = Resources.Load<TextAsset>("KestrelData/campaign");
+                    if (asset != null) minorPerKc = MissionMapText.MinorPerKc(asset.text);
+                }
+                string dir = Path.Combine(Application.persistentDataPath, "saves");
+                var snap = MissionProgress.ReadSave(campaign, dir, minorPerKc);
+                if (snap.Career != null)
+                {
+                    cleared = snap.Career.Cleared < 0 ? 0 : snap.Career.Cleared;
+                    bankMinor = snap.Career.BankMinor < 0 ? 0 : snap.Career.BankMinor;
+                }
+            }
+            catch (Exception) { cleared = 0; bankMinor = 0; }
         }
 
         /// <summary>Highest mission passed, from the save folder. A missing folder is a fresh career.</summary>
@@ -466,7 +476,7 @@ namespace Kestrel.Game.Shell
             try
             {
                 Action cont = shell != null && shell.Flow != null ? () => shell.Flow.HomePressed("continue") : (Action)null;
-                HomeResumeBar.Mount(_overlay, ResumeActions.Credits(), ResumeActions.HasContinue(), cont, ResumeActions.Caption());
+                HomeResumeBar.Mount(_overlay, ResumeActions.BankKc(), ResumeActions.HasContinue(), cont, ResumeActions.Caption());
             }
             catch (Exception e) { Debug.LogWarning("[Kestrel] resume bar skipped: " + e.Message); }
         }

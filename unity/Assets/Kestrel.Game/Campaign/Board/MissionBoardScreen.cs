@@ -177,7 +177,7 @@ namespace Kestrel.Game.MissionSelect
 
             _path = new ScrollView(ScrollViewMode.Vertical) { name = "mission-path" };
             _path.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            _path.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            _path.verticalScrollerVisibility = ScrollerVisibility.Hidden;   // no grey desktop bar; drag still scrolls
             _path.style.overflow = Overflow.Hidden;
             _path.style.backgroundColor = new StyleColor(new Color(0f, 0f, 0f, 0f));
             Add(_path);
@@ -251,7 +251,7 @@ namespace Kestrel.Game.MissionSelect
             // stay pinned under it.
             _cardScroll = new ScrollView(ScrollViewMode.Vertical) { name = "mission-card-scroll" };
             _cardScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            _cardScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            _cardScroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             _cardScroll.touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped;
             _cardScroll.style.position = Position.Absolute;
             _cardScroll.style.overflow = Overflow.Hidden;
@@ -692,7 +692,6 @@ namespace Kestrel.Game.MissionSelect
             TextBox(_orbit, sized.Orbit, MissionBoardLayout.BodyPt);
             TextBox(_brief, sized.Brief, MissionBoardLayout.BodyPt);
             TextBox(_facts, sized.Facts, MissionBoardLayout.BodyPt);
-            _cardScroll.verticalScrollerVisibility = sized.Scrolls ? ScrollerVisibility.Auto : ScrollerVisibility.Hidden;
         }
 
         /// <summary>A label pinned to a whole-pixel box of its line boxes: no theme padding or margin.</summary>

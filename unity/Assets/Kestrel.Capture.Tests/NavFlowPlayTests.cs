@@ -936,6 +936,45 @@ namespace Kestrel.Capture.Tests
         }
 
         /// <summary>
+        /// Playtest 3/3: Next mission froze on the finished flight (a sideways rocket, no UI, dead taps) because the
+        /// shell was already on the Design screen and loaded nothing. A new designer must come up.
+        /// </summary>
+        [UnityTest]
+        [Timeout(600000)]
+        public IEnumerator ReportNext_OpensAFreshDesigner()
+        {
+            yield return ToKh3Pad();
+            var driver = UnityEngine.Object.FindAnyObjectByType<FlightDriver>();
+            var app = UnityEngine.Object.FindAnyObjectByType<SliceApp>();
+            driver.ReduceMotionOverride = true;
+            yield return PumpKh3Until(driver, app, () => driver.Result != null && !driver.Running, Kh3MaxSimSeconds);
+            driver.CaptureClock = false;
+            yield return Until(ReportShown, 60f);
+            var next = Find(UiIds.ReportNext);
+            Assert.IsNotNull(next, "KH-3 passes, so the card offers Next mission");
+            // LaunchAfter(2) never touches the save, so whether KH-4 counts as unlocked depends on whether the
+            // pass was written. Unlocked: the next designer must load fresh. Otherwise Next lands on the Missions
+            // list. Either way the finished flight must be gone and a screen with UI must be up.
+            bool unlocked = ScreenStub.ClearedCount() >= 3;
+            Click(next);
+            yield return Until(() => !flow.Busy && flow.Current != null
+                && (flow.Current == AppScreen.Missions
+                    || (flow.Current == AppScreen.Design && UnityEngine.Object.FindAnyObjectByType<SliceApp>() != app)), 60f);
+            var fresh = UnityEngine.Object.FindAnyObjectByType<SliceApp>();
+            Assert.IsTrue(fresh == null || fresh != app, "the finished flight's scene was replaced");
+            if (unlocked)
+            {
+                Assert.AreEqual(AppScreen.Design, flow.Current, "KH-4 is unlocked, so Next opens its designer");
+                Assert.IsNotNull(fresh, "a new designer is up");
+                Assert.AreEqual("m4", GameSession.Current?.MissionId, "the next mission is carried");
+                Assert.IsFalse(fresh.FlightHudVisible, "the designer, not the finished flight");
+            }
+            else Assert.AreEqual(AppScreen.Missions, flow.Current, "KH-4 is still locked, so Next opens the Missions list");
+            Assert.IsFalse(ReportShown(), "no card left over");
+            NothingThrew();
+        }
+
+        /// <summary>
         /// Land-booster path: wait until RecoveryShow steers the camera onto the booster, then assert the report
         /// still opens with its buttons (same insertion gate, camera on the returning stage).
         /// </summary>

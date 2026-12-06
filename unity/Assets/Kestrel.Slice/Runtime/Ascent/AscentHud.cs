@@ -30,6 +30,8 @@ namespace Kestrel.Slice
         readonly string[] ascentVal = new string[CellCount];
         readonly Color[] ascentInk = new Color[CellCount];
         BoosterHudReadout? booster;
+        /// <summary>SliceApp, with the board verdict: true while it reads "On track" (HealthChip.Shown).</summary>
+        public bool OnTrack { get; set; }
         Button primary, alternate, skip, assist, stageSkip, nudgeDown, nudgeUp, info;
         VisualElement health;
         Label healthDetail;
@@ -1476,7 +1478,7 @@ namespace Kestrel.Slice
                 if (b == null) continue;
                 b.text = parts[i].Mark;
                 b.tooltip = parts[i].Name + ". " + parts[i].Detail;
-                PaintChip(b, parts[i].Tone, healthOpen == i);
+                PaintChip(b, HealthChip.Shown(parts[i].Tone, parts[i].Id, OnTrack, flight.Lost), healthOpen == i);
             }
             if (healthDetail == null) return;
             if (healthOpen >= 0 && healthOpen < parts.Length)

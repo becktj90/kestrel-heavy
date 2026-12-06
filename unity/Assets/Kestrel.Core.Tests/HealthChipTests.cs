@@ -9,6 +9,17 @@ namespace Kestrel.Core.Tests
         static readonly VehicleHealthTone[] Tones = { VehicleHealthTone.Green, VehicleHealthTone.Amber, VehicleHealthTone.Red };
 
         [Test]
+        public void TanksAndGuidanceAreNotRedWhileTheBoardReadsOnTrack()
+        {
+            var red = VehicleHealthTone.Red;
+            Assert.That(HealthChip.Shown(red, "tanks", true, false), Is.EqualTo(VehicleHealthTone.Amber));
+            Assert.That(HealthChip.Shown(red, "guidance", true, false), Is.EqualTo(VehicleHealthTone.Amber));
+            Assert.That(HealthChip.Shown(red, "engines", true, false), Is.EqualTo(red), "an engine out stays red");
+            Assert.That(HealthChip.Shown(red, "tanks", false, false), Is.EqualTo(red), "not on track");
+            Assert.That(HealthChip.Shown(red, "guidance", true, true), Is.EqualTo(red), "a lost flight");
+        }
+
+        [Test]
         public void OpenChangesOnlyTheRingNeverTheHealthColours()
         {
             foreach (var tone in Tones)

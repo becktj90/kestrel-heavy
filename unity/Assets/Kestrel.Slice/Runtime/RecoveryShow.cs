@@ -42,6 +42,8 @@ namespace Kestrel.Slice
         UnityEngine.Material hotMat, deckMat;
         Mesh cube;
         double downAge;
+        // Metres from the booster's pivot (mid-stage, FlightStageShow.MakePiece) down to the bottom of its mesh.
+        float baseBelowPivot;
         // Bullseye landing: body time the Landing phase opened (NaN before), for the coach's first-seconds tip.
         double burnStartT = double.NaN;
         LandingCoachCue lastCue;
@@ -99,10 +101,13 @@ namespace Kestrel.Slice
             && landing.Fate == BoosterFate.Planned && landing.Body.Phase == RecoveryPhase.Landing
             && !landing.Concluding;
 
+        /// <summary>The open burn, or a planned landing still in the air that the player is yet to see.</summary>
+        public bool LandingOwed => BurnLive || (armed && started && landing != null && landing.ShowOwed);
+
         public void Hold(bool on)
         {
             Held = on;
-            ReportWatchdog.PlayerBurnHeld = on && BurnLive;
+            ReportWatchdog.PlayerBurnHeld = on && LandingOwed;
             if (on) burnHeld = tiltLeftHeld = tiltRightHeld = false;
         }
         /// <summary>The booster has separated and its landing is flying.</summary>
@@ -181,12 +186,19 @@ namespace Kestrel.Slice
             burnHeld = tiltLeftHeld = tiltRightHeld = false;
             Held = false;
             ReportWatchdog.PlayerBurnHeld = false;
+            ReportWatchdog.ShownLandingT = double.NaN;
+            ReportWatchdog.CardNotBefore = double.NegativeInfinity;
             if (deck != null) deck.gameObject.SetActive(false);
             if (plume != null) plume.gameObject.SetActive(false);
             RecoveryLog.Release();
         }
 
-        public void Present(float dt)
+        /// <summary>
+        /// One display frame. <paramref name="canWatch"/> is false when there is no flight picture to show the
+        /// booster on (HUD folded, pumped capture clock): once the ascent is over it is then settled unseen so
+        /// the report still opens (t466).
+        /// </summary>
+        public void Present(float dt, bool canWatch = true)
         {
             if (HoldForCapture || Held) dt = 0f;
             if (!armed || flight == null || flight.Sim == null || staging == null)
@@ -200,11 +212,17 @@ namespace Kestrel.Slice
                 return;
             }
             if (body.Phase == RecoveryPhase.Down) downAge += dt;
-            // t466: once the ascent is over (insertion or a clean cutoff), the booster finishes at once so the report opens.
+            // t466: once the ascent is over, a booster nobody can watch finishes at once so the report opens; a planned
+            // landing on screen is played out instead (playtest KH-6: it was settled unseen and graded Gold).
             // #79: the sink is the flight sink, so the touchdown announces its camera beat (the slow-motion
-            // touchdown) as the batch flight already does; Conclude never settles an open player burn.
-            landing.Conclude(flight.Result != null && !flight.Running, flight.Lost, flight.CinematicSink);
+            // touchdown) as the batch flight already does.
+            bool wasDown = landing.Touched;
+            bool keeping = landing.WatchOrConclude(flight.Result != null && !flight.Running, flight.Lost, canWatch, dt, Stick(), flight.CinematicSink);
             var sample = landing.Step(dt, Stick(), flight.CinematicSink);
+            ReportWatchdog.ShownLandingT = keeping && !landing.Touched ? sample.T : double.NaN;
+            // The touchdown and its score stay on screen for a moment before the card covers them.
+            if (!wasDown && landing.Touched && landing.ShowsLanding && canWatch && dt > 0f && !flight.CaptureClock)
+                ReportWatchdog.CardNotBefore = Time.unscaledTime + ReportWatchdog.TouchdownHoldSeconds;
             // B01 landing callouts: height above the landing surface during the burn, and the legs, only on a planned landing.
             var voice = flight.GetComponent<Kestrel.Game.Audio.NarrationPlayer>();
             if (voice != null)
@@ -221,8 +239,8 @@ namespace Kestrel.Slice
             AnnounceHandOver(sample);
             Touch(pic, sample);
             Call(pic, sample);
-            SteerCamera = pic.Follow && (sample.Phase != RecoveryPhase.Down || downAge < 8);
-            HudReadout = BoosterHud.Read(sample, craft, landing.DeckOffsetM);
+            SteerCamera = pic.Follow && RecoveryViews.StillShowing(sample.Phase, downAge);
+            HudReadout = BoosterHud.Read(sample, craft, landing.UnappliedDeckOffsetM);
             AimInset(pic.Inset && !SteerCamera, sample);
         }
 
@@ -243,6 +261,14 @@ namespace Kestrel.Slice
             if (entered == RecoveryPhase.Entry) return StageSkipTarget.EntryBurn;
             if (entered == RecoveryPhase.Landing || entered == RecoveryPhase.Down) return StageSkipTarget.LandingBurn;
             return StageSkipTarget.None;
+        }
+
+        /// <summary>The ascent warped <paramref name="seconds"/> of sim time past this frame's presented time:
+        /// the booster takes the same on its way to the entry burn (BoosterLanding.CatchUp).</summary>
+        public void CatchUp(double seconds)
+        {
+            if (HoldForCapture || Held || !armed || !started || landing == null || flight == null) return;
+            landing.CatchUp(seconds, Stick(), flight.CinematicSink);
         }
 
         public void Aim(Camera cam, float groundY) => Aim(cam, groundY, 0f, 0f);
@@ -409,7 +435,8 @@ namespace Kestrel.Slice
                 spin = spin * Quaternion.Euler(0f, 0f, plan.AngleDeg);
             }
             var rot = space != null ? space.rotation * spin : spin;
-            pivot.SetPositionAndRotation(world, rot);
+            // The sim's height is the booster's base; the pivot is mid-stage (playtest KH-6: half of it under the pad).
+            pivot.SetPositionAndRotation(world + rot * (Vector3.up * baseBelowPivot), rot);
         }
 
         string BoomNow(in RecoverySample sample)
@@ -418,6 +445,9 @@ namespace Kestrel.Slice
             if (judged != null && judged.Failure != null) return RecoveryViews.Boom(judged.Cause, sample.Sink, craft.VLeg);
             return null;
         }
+
+        /// <summary>How far the mesh's lowest point sits under the pivot, for a mesh child at <paramref name="meshY"/>.</summary>
+        public static float BaseBelowPivot(float meshY, float meshMinY) => Math.Max(0f, -(meshY + meshMinY));
 
         void PoseHardware(in RecoverySample sample)
         {
@@ -513,7 +543,7 @@ namespace Kestrel.Slice
             if (dust == null || staging == null || staging.Booster == null) return;
             var main = dust.main;
             main.startColor = pic.Splash ? new Color(0.55f, 0.75f, 0.95f, 0.85f) : new Color(0.72f, 0.62f, 0.45f, 0.9f);
-            dust.transform.position = staging.Booster.position;
+            dust.transform.position = staging.Booster.position - staging.Booster.up * baseBelowPivot;
             dust.Play(true);
         }
 
@@ -547,7 +577,7 @@ namespace Kestrel.Slice
             EnsureChrome();
             if (callout != null)
             {
-                if (pic.Call.Visible && !string.IsNullOrEmpty(pic.Call.Line))
+                if (pic.Call.Visible && !string.IsNullOrEmpty(pic.Call.Line) && RecoveryViews.StillShowing(sample.Phase, downAge))
                 {
                     callout.text = pic.Call.Line;
                     callout.style.display = DisplayStyle.Flex;
@@ -623,10 +653,29 @@ namespace Kestrel.Slice
             if (skill == null) return;
             if (burnTitle != null)
             {
-                SetPanelLine(burnTitle, skill.Line);
+                ScoreLine(burnTitle, skill.Line, LandingBurnHud.ScoreFontPt, LandingBurnHud.ScoreLinePt);
                 burnTitle.style.color = Ui(skill.Bullseye ? LandingCoachPalette.Bullseye : LandingCoachPalette.Good);
             }
-            if (burnNumbers != null) SetPanelLine(burnNumbers, skill.Moments);
+            if (burnNumbers != null) ScoreLine(burnNumbers, skill.Moments, LandingBurnHud.MomentsFontPt, LandingBurnHud.MomentsLinePt);
+        }
+
+        /// <summary>Playtest KH-6: the score read as two small tags floating on the tower. It is a solid card across
+        /// the panel's slot now, in headline type. PlaceChrome puts the burn lines back every frame before this.</summary>
+        void ScoreLine(Label line, string text, float fontPt, float linePt)
+        {
+            SetPanelLine(line, text);
+            float u = units > 0.5f ? units : 1f;
+            line.style.fontSize = LandingBurnHud.FontFor(line.text, PanelWidthPt(u) - 2f * LandingCoachPalette.PlatePadXPt, fontPt) * u;
+            line.style.height = linePt * u;
+            line.style.marginBottom = 0;
+            line.style.alignSelf = Align.Stretch;
+            line.style.backgroundColor = FlightDusk.Ink;
+        }
+
+        float PanelWidthPt(float u)
+        {
+            var box = burnPanel != null ? burnPanel.parent : null;
+            return box != null && box.resolvedStyle.width > 0 ? box.resolvedStyle.width / u : 335f;
         }
 
         static Color Ui(CountdownStack.Rgba c) => new Color(c.R, c.G, c.B, c.A);
@@ -649,9 +698,7 @@ namespace Kestrel.Slice
         {
             line.text = text ?? "";
             float u = units > 0.5f ? units : 1f;
-            var box = burnPanel != null ? burnPanel.parent : null;
-            float w = box != null && box.resolvedStyle.width > 0 ? box.resolvedStyle.width / u : 335f;
-            line.style.fontSize = LandingBurnHud.FontFor(line.text, w - 2f * LandingCoachPalette.PlatePadXPt) * u;
+            line.style.fontSize = LandingBurnHud.FontFor(line.text, PanelWidthPt(u) - 2f * LandingCoachPalette.PlatePadXPt) * u;
         }
 
         void AimInset(bool on, in RecoverySample sample)
@@ -692,8 +739,10 @@ namespace Kestrel.Slice
             var vis = src != null ? src.transform : pivot;
             float top = 8f, bot = 0.4f;
             var filter = vis.GetComponent<MeshFilter>();
+            baseBelowPivot = 0f;
             if (filter != null && filter.sharedMesh != null)
             {
+                baseBelowPivot = BaseBelowPivot(vis == pivot ? 0f : vis.localPosition.y, filter.sharedMesh.bounds.min.y);
                 top = filter.sharedMesh.bounds.max.y - 0.4f;
                 bot = filter.sharedMesh.bounds.min.y + 0.6f;
             }
@@ -936,6 +985,8 @@ namespace Kestrel.Slice
         void OnDestroy()
         {
             ReportWatchdog.PlayerBurnHeld = false;
+            ReportWatchdog.ShownLandingT = double.NaN;
+            ReportWatchdog.CardNotBefore = double.NegativeInfinity;
             for (int i = 0; i < owned.Count; i++)
                 if (owned[i] != null) Destroy(owned[i]);
             if (callout != null && callout.parent != null) callout.RemoveFromHierarchy();

@@ -504,6 +504,28 @@ namespace Kestrel.Core.Flight
             return last;
         }
 
+        /// <summary>
+        /// The mission Home's CONTINUE carries for a saved rocket that names <paramref name="savedMissionId"/>, so the
+        /// label and the route agree with the cleared count. Null for a free build (no campaign mission named).
+        /// A mission already passed moves on to the next one (CONTINUE read "KH-1" and flew it again after KH-1);
+        /// <paramref name="movedOn"/> is true then, and CONTINUE opens that mission's starter, as the report's Next
+        /// mission does. A mission still locked (career restart) falls back to the next one with the saved rocket.
+        /// With nothing left to fly the saved mission stays.
+        /// </summary>
+        public static CampaignMission ContinueMission(Campaign campaign, string savedMissionId, int cleared, out bool movedOn)
+        {
+            movedOn = false;
+            var saved = campaign != null && !string.IsNullOrEmpty(savedMissionId) ? campaign.ById(savedMissionId) : null;
+            if (saved == null) return null;
+            cleared = Math.Max(0, cleared);
+            if (saved.Index > cleared + 1) return NextMission(campaign, cleared);
+            if (saved.Index > cleared) return saved;
+            var next = campaign.Mission(cleared + 1);
+            if (next == null) return saved;
+            movedOn = true;
+            return next;
+        }
+
         public static RouteResult Launch(Campaign campaign, int cleared, Catalog catalog, IReadOnlyList<StarterTemplate> templates, MissionBriefing briefing = null)
         {
             var mission = NextMission(campaign, cleared);

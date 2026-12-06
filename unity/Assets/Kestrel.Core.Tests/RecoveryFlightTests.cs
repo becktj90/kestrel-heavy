@@ -155,6 +155,10 @@ namespace Kestrel.Core.Tests
             done.T = 70.2;
             var touch = RecoveryViews.Callout(done, marks);
             Assert.AreEqual("TOUCHDOWN  1.4 m/s  2.5°  11 m", touch.Line);
+            StringAssert.EndsWith("  5 m", RecoveryViews.Touchdown(0.8, 0, -5), "a distance, as TO PAD reads it");
+            Assert.IsTrue(RecoveryViews.StillShowing(RecoveryPhase.Down, RecoveryViews.TouchdownShowSec - 0.1));
+            Assert.IsFalse(RecoveryViews.StillShowing(RecoveryPhase.Down, RecoveryViews.TouchdownShowSec), "the banner clears");
+            Assert.IsTrue(RecoveryViews.StillShowing(RecoveryPhase.Landing, 600));
             var pic = RecoveryViews.Of(done, marks, null, 4, true);
             Assert.IsTrue(pic.Dust);
             Assert.IsFalse(pic.Splash);

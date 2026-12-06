@@ -139,9 +139,28 @@ namespace Kestrel.Game.Shell
             ctx.AutoPad = false;
             PadHandoff.Arm(choice.Design, false, fromHome: false);
             GameSession.Carry(ctx);
-            Present(new RouteResult(SessionScreens.Design, SessionScreens.None, ctx));
+            PresentFresh(new RouteResult(SessionScreens.Design, SessionScreens.None, ctx));
             return true;
         }
+
+        /// <summary>
+        /// A route that brings a new rocket to a screen that may already be up. The report sits inside the Design
+        /// scene, so Next mission asked for the screen it was on: <see cref="Present"/> loaded nothing, the card was
+        /// already dismissed, and the player was left on the finished flight with no UI. Reload the scene instead,
+        /// so the new SliceApp takes the armed <see cref="PadHandoff"/> the same way a trip from the board does.
+        /// </summary>
+        void PresentFresh(RouteResult route)
+        {
+            if (!Busy && TryScreen(route.Screen, out var screen) && Current == screen)
+            {
+                Kestrel.Game.Audio.MusicPlayer.Instance?.SetPaused(false);
+                Overlay = string.IsNullOrEmpty(route.Overlay) ? SessionScreens.None : route.Overlay;
+                StartCoroutine(Switch(screen));
+                return;
+            }
+            Present(route);
+        }
+
         public void ReportRetry() => Route(RouteId.ReportRetry);
 
         /// <summary>Test Flight card: Tweak &amp; Retry and New Design open the designer (a mission's "Test it" goes back

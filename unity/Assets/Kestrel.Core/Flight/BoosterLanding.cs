@@ -93,6 +93,9 @@ namespace Kestrel.Core.Flight
         public double SwellAmpM => swellAmpM;
         /// <summary>#79: where the swell has moved the deck at the booster's current clock.</summary>
         public double DeckOffsetM => Started ? LandingBurnDirector.DeckOffsetM(body.T, swellAmpM) : 0;
+        /// <summary>The deck offset a <see cref="Step"/> sample still has to take off its miss: none once the
+        /// booster is down, where the sample already reads from the moved deck.</summary>
+        public double UnappliedDeckOffsetM => Started && body.Phase != RecoveryPhase.Down ? DeckOffsetM : 0;
 
         /// <summary>
         /// Arm for one flight. Clears the last flight's log. Engages the log (so the report waits for
@@ -318,11 +321,13 @@ namespace Kestrel.Core.Flight
             }
             var sample = RecoverySim.Sample(body, craft);
             RecoveryLog.Tick(body.T);
+            // The deck is where the swell has moved it at touchdown, not where it was charted: every down
+            // sample carries that miss, so the HUD, the callout and the report quote one number.
+            if (sample.Phase == RecoveryPhase.Down)
+                sample.MissM -= LandingBurnDirector.DeckOffsetM(sample.T, swellAmpM);
             if (sample.Phase == RecoveryPhase.Down && !Touched)
             {
                 Touched = true;
-                // The deck is where the swell has moved it at touchdown, not where it was charted.
-                sample.MissM -= LandingBurnDirector.DeckOffsetM(sample.T, swellAmpM);
                 if (markCount > 0 && marks[markCount - 1].Phase == RecoveryPhase.Down)
                     marks[markCount - 1].MissM = sample.MissM;
                 var verdict = RecoveryScore.Judge(sample, craft, TrimMarks());
@@ -491,6 +496,66 @@ namespace Kestrel.Core.Flight
             // forever (Trevor KH-3 freeze: sky / lone stage / no results card).
             concluding = false;
             if (!Touched && RecoveryLog.Active) RecoveryLog.Release();
+            return false;
+        }
+
+        /// <summary>True while a planned landing is still in the air and the player is owed the sight of it
+        /// (an automatic <see cref="Conclude"/> already under way is finishing it unseen).</summary>
+        public bool ShowOwed => ShowsLanding && !Touched && !concluding;
+
+        /// <summary>Booster seconds flown per presented second while boostback and coast fast-forward to the
+        /// entry burn after the ascent has ended.</summary>
+        public const double AfterAscentFastForward = 30.0;
+
+        /// <summary>
+        /// Playtest KH-6: the ascent warped on while the booster flew in real time, ended first, and the landing was
+        /// settled without ever being seen. Boostback and coast of a planned landing now take the extra
+        /// <paramref name="seconds"/> the ascent warped through, at the same fixed recovery steps <see cref="Step"/>
+        /// takes (so the verdict is unchanged), banking any part step. It stops at the grid-fin descent, where the camera
+        /// follows the booster and the warp holds ×1; from there the booster only flies on presented time.
+        /// </summary>
+        public void CatchUp(double seconds, in RecoveryStick stick, IFlightSimSink sink = null)
+        {
+            if (!ShowOwed || !(seconds > 0) || double.IsInfinity(seconds) || !Unwatched(body.Phase)) return;
+            sink = GuardedFlightSink.Wrap(sink);
+            accum += seconds;
+            int guard = 0;
+            while (guard++ < SettleSteps && Unwatched(body.Phase))
+            {
+                RecoveryFrames.Axes(body.X, body.Y, out _, out double alt, out _, out _, out _, out _, out _);
+                double step = alt < RecoverySim.NearAlt ? RecoverySim.NearDt : RecoverySim.Dt;
+                if (accum + 1e-9 < step) break;
+                var before = body.Phase;
+                RecoverySim.Step(ref body, craft, stick, step);
+                accum -= step;
+                if (body.Phase != before)
+                {
+                    Remember();
+                    if (sink != null) sink.OnRecoveryPhase(body.Phase, body.T);
+                }
+            }
+            if (!Unwatched(body.Phase)) accum = 0;
+            RecoveryLog.Tick(body.T);
+        }
+
+        /// <summary>The phases flown before the camera moves to the booster (RecoveryViews.Of: follow from Entry).</summary>
+        static bool Unwatched(RecoveryPhase phase) => phase == RecoveryPhase.Boostback || phase == RecoveryPhase.Coast;
+
+        /// <summary>
+        /// The ascent-over side of one presented frame. While the screen can show it (<paramref name="canWatch"/>), a
+        /// planned landing is never settled: boostback and coast fast-forward (<see cref="AfterAscentFastForward"/>)
+        /// and the burns play on presented time through the usual <see cref="Step"/>. Everything else (an expendable
+        /// stage, or no flight picture to show it on) goes to <see cref="Conclude"/> as before. True while the
+        /// landing is being kept for the player.
+        /// </summary>
+        public bool WatchOrConclude(bool ascentOver, bool ascentLost, bool canWatch, double dt, in RecoveryStick stick, IFlightSimSink sink = null)
+        {
+            if (canWatch && ascentOver && !ascentLost && ShowOwed)
+            {
+                if (dt > 0) CatchUp(Math.Min(dt, 0.1) * AfterAscentFastForward, stick, sink);
+                return true;
+            }
+            Conclude(ascentOver, ascentLost, sink);
             return false;
         }
 

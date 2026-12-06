@@ -150,6 +150,76 @@ namespace Kestrel.Core.Tests
             Assert.That(Math.Abs(skipSample.Speed - liveSample.Speed), Is.LessThan(2), "speed within a step");
         }
 
+        /// <summary>Playtest KH-6/7: boostback and coast keep pace with a warped ascent, up to the entry burn.</summary>
+        [Test]
+        public void Kh7PlannedBooster_WarpCatchUpStopsWhereTheCameraFollowsAndMatchesLiveStepping()
+        {
+            // The sim flies Boostback, Coast, then the grid-fin Descent, and only then the Entry burn. The
+            // camera follows the booster from Descent (RecoveryPicture.Follow), so catch-up stops there.
+            var live = BeginBooster(7);
+            int n = 0;
+            while (live.Landing.Sample().Phase != RecoveryPhase.Descent && n++ < 100000)
+                live.Landing.Step(1.0 / 60.0, RecoveryStick.Assisted);
+            var liveSample = live.Landing.Sample();
+            Assert.That(liveSample.Phase, Is.EqualTo(RecoveryPhase.Descent), "the live booster reaches the grid-fin descent");
+
+            var warped = BeginBooster(7);
+            for (int i = 0; i < 10000 && warped.Landing.Sample().Phase != RecoveryPhase.Descent; i++)
+                warped.Landing.CatchUp(0.15, RecoveryStick.Assisted);
+            AssertSameSample(liveSample, warped.Landing.Sample(), "KH-7 grid-fin descent");
+            warped.Landing.CatchUp(500, RecoveryStick.Assisted);
+            AssertSameSample(liveSample, warped.Landing.Sample(), "the watched phases only fly on presented time");
+        }
+
+        /// <summary>The ascent ending first no longer settles a planned landing the player can watch.</summary>
+        [Test]
+        public void Kh7PlannedBooster_AscentOverFirstStillPlaysTheBurnsOnPresentedTime()
+        {
+            const double frame = 1.0 / 60.0;
+            var run = BeginBooster(7);
+            int frames = 0, entryFrames = 0, landingFrames = 0;
+            while (!run.Landing.Touched && frames++ < 200000)
+            {
+                bool keeping = run.Landing.WatchOrConclude(true, false, true, frame, RecoveryStick.Assisted);
+                var s = run.Landing.Step(frame, RecoveryStick.Assisted);
+                if (!run.Landing.Touched) Assert.IsTrue(keeping, "kept for the player until touchdown");
+                if (s.Phase == RecoveryPhase.Entry) entryFrames++;
+                if (s.Phase == RecoveryPhase.Landing) landingFrames++;
+            }
+            Assert.IsTrue(run.Landing.Touched, "the landing finishes");
+            Assert.That(entryFrames, Is.GreaterThan(60), "the entry burn is on screen for over a second");
+            Assert.That(landingFrames, Is.GreaterThan(120), "the landing burn is on screen for over two seconds");
+        }
+
+        /// <summary>Playtest KH-6: TO PAD read 10 m under a TOUCHDOWN banner reading -5 m.</summary>
+        [Test]
+        public void Kh7PlannedBooster_ToDeckAndTouchdownQuoteTheSameDistance()
+        {
+            var run = BeginBooster(7);
+            RecoverySample s = default;
+            for (int i = 0; i < 200000 && !run.Landing.Touched; i++)
+                s = run.Landing.Step(1.0 / 60.0, RecoveryStick.Assisted);
+            for (int i = 0; i < 3; i++)
+            {
+                var hud = BoosterHud.Read(s, run.Landing.Craft, run.Landing.UnappliedDeckOffsetM);
+                string want = BoosterHud.Distance(Math.Abs(run.Landing.Verdict.Marks[run.Landing.Verdict.Marks.Length - 1].MissM),
+                    System.Globalization.CultureInfo.InvariantCulture);
+                Assert.AreEqual(want, hud.Target.Value, "frame " + i);
+                StringAssert.EndsWith(" " + want, run.Landing.Callout(s).Line);
+                s = run.Landing.Step(1.0 / 60.0, RecoveryStick.Assisted);
+            }
+        }
+
+        [Test]
+        public void Kh7PlannedBooster_WithNoPictureStillSettlesSoTheReportOpens()
+        {
+            var run = BeginBooster(7);
+            for (int i = 0; i < 1000 && !run.Landing.Touched; i++)
+                Assert.IsFalse(run.Landing.WatchOrConclude(true, false, false, 0, RecoveryStick.Assisted));
+            Assert.IsTrue(run.Landing.Touched);
+            Assert.IsFalse(RecoveryLog.Active);
+        }
+
         [Test]
         public void Kh4ExpendableBooster_HasNoBurnToSkipTo()
         {

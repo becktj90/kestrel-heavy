@@ -25,6 +25,15 @@ namespace Kestrel.Core.Flight
         /// <summary>The open tab's ring: cream, the dusk HUD's neutral, not a health colour.</summary>
         public static readonly CountdownStack.Rgba OpenRing = CountdownStack.Rgba.Bytes(246, 235, 210);
 
+        /// <summary>
+        /// The tone a tab draws while the board reads <paramref name="onTrack"/>. Tanks running low at the end of a
+        /// planned burn and g-load peaking near cutoff are part of a flight that is on track, so those two draw amber
+        /// rather than alarm red. A lost flight and every other part keep their tone.
+        /// </summary>
+        public static VehicleHealthTone Shown(VehicleHealthTone tone, string partId, bool onTrack, bool lost)
+            => tone == VehicleHealthTone.Red && onTrack && !lost && (partId == "tanks" || partId == "guidance")
+                ? VehicleHealthTone.Amber : tone;
+
         public static HealthChipLook Look(VehicleHealthTone tone, bool open)
         {
             CountdownStack.Rgba plate, text;
