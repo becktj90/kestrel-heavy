@@ -538,7 +538,7 @@ namespace Kestrel.Core.Designer
             if (!(per0 > 0)) return;
             double total = per0 * n0, target = total * factor;
             double bd = s.Num("diameter"), pack = DesignerLimits.Active.pack;
-            Engine best = null; int bestN = 0; double bestScore = double.MaxValue;
+            Engine best = null; int bestN = 0; double bestScore = double.MaxValue; bool bestRight = false;
             foreach (var e in c.Engines)
             {
                 if (e.propellant != cur.propellant || (e.thrustSL == 0) != vac) continue;
@@ -552,10 +552,11 @@ namespace Kestrel.Core.Designer
                     double got = per * k;
                     bool rightSide = factor > 1 ? got > total * 1.04 : got < total * 0.96;
                     double score = Math.Abs(Math.Log(got / target)) + (rightSide ? 0 : 10) + (e.id == cur.id ? 0 : 0.01);
-                    if (score < bestScore) { bestScore = score; best = e; bestN = k; }
+                    if (score < bestScore) { bestScore = score; best = e; bestN = k; bestRight = rightSide; }
                 }
             }
-            if (best == null) return;
+            // Nothing fits on the asked side (a full pack): keep the engines rather than push the wrong way.
+            if (best == null || !bestRight) return;
             if (best.id != cur.id) HangarEditor.SetEngine(c, d, p, best.id);
             if (bestN != n0 || best.id != cur.id) HangarEditor.SetEngineCount(d, p, bestN);
         }

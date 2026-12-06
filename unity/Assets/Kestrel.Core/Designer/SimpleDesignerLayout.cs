@@ -54,7 +54,7 @@ namespace Kestrel.Core.Designer
             f.Mission = Box(f.Back.Right + 10f, top - 4f, f.Bank.X - 10f - (f.Back.Right + 10f), TopBar + 8f);
 
             // ---- bottom sheet, from the bottom up (fixed) ----
-            float rowH = f.Compact ? 52f : 62f, label = f.Compact ? 20f : 26f, btnH = f.Compact ? 50f : 56f;
+            float rowH = f.Compact ? 50f : 62f, label = f.Compact ? 18f : 26f, btnH = f.Compact ? 50f : 56f;
             float bottom = h - Math.Max(i.SafeBottom, 8f) - 4f;
             float advH = 28f;
             f.Advanced = Box(x0, bottom - advH, inner, advH);
@@ -63,7 +63,7 @@ namespace Kestrel.Core.Designer
             f.Undo = Box(x0, btnY, undoW, btnH);
             f.Test = Box(f.Undo.Right + Gap, btnY, testW, btnH);
             f.Launch = Box(f.Test.Right + Gap, btnY, x0 + inner - (f.Test.Right + Gap), btnH);
-            float payH = f.Compact ? 40f : 44f;
+            float payH = 44f;
             f.Payload = Box(x0, btnY - 10f - payH, inner, payH);
             f.PayloadLabel = Box(x0, f.Payload.Y, 0, 0);
             float y = f.Payload.Y - 10f - rowH;
