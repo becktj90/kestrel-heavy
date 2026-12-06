@@ -24,8 +24,13 @@ namespace Kestrel.Core.Designer
     /// <summary>Where the booster ends up when the mission cares about landing.</summary>
     public enum StarterLanding { Expend = 0, Haven = 1, Pad = 2 }
 
-    /// <summary>Which control the player just moved (for the hint line).</summary>
-    public enum StarterKnob { None, Build, Engine, Stages, FuelNotch, Landing, Boosters }
+    /// <summary>Which control the player just moved (for the hint line). MainEngine is the Simple designer v2 row.</summary>
+    public enum StarterKnob { None, Build, Engine, Stages, FuelNotch, Landing, Boosters, MainEngine }
+
+    /// <summary>Simple designer v2: the first stage's main engine, as three fictional engines with plain traits.
+    /// Kestrel is the mission's own engine (the base rocket); Wren is about three quarters of its push and Condor
+    /// about one and a third, picked from the real catalog with HangarEditor ops (StarterRocket.SetMainPush).</summary>
+    public enum MainEngine { Wren = 0, Kestrel = 1, Condor = 2 }
 
     /// <summary>One setting of the five controls. FuelNotch is an index 0..4 into <see cref="StarterRocket.FuelPercents"/>.</summary>
     public readonly struct StarterChoice : IEquatable<StarterChoice>
@@ -36,22 +41,26 @@ namespace Kestrel.Core.Designer
         public readonly int FuelNotch;
         public readonly int Boosters;
         public readonly StarterLanding Landing;
+        /// <summary>Simple designer v2 main engine. Kestrel (the default) leaves the base rocket's engine alone.</summary>
+        public readonly MainEngine Main;
 
         public StarterChoice(StarterEngine engine, int stages, int fuelNotch, int boosters, StarterLanding landing = StarterLanding.Expend)
             : this(StarterBuild.Standard, engine, stages, fuelNotch, boosters, landing) { }
 
-        public StarterChoice(StarterBuild build, StarterEngine engine, int stages, int fuelNotch, int boosters, StarterLanding landing = StarterLanding.Expend)
+        public StarterChoice(StarterBuild build, StarterEngine engine, int stages, int fuelNotch, int boosters, StarterLanding landing = StarterLanding.Expend,
+            MainEngine main = MainEngine.Kestrel)
         {
-            Build = build; Engine = engine; Stages = stages; FuelNotch = fuelNotch; Boosters = boosters; Landing = landing;
+            Build = build; Engine = engine; Stages = stages; FuelNotch = fuelNotch; Boosters = boosters; Landing = landing; Main = main;
         }
 
         public int FuelPercent => StarterRocket.FuelPercentOf(FuelNotch);
-        public StarterChoice WithBuild(StarterBuild v) => new StarterChoice(v, Engine, Stages, FuelNotch, Boosters, Landing);
-        public StarterChoice WithEngine(StarterEngine v) => new StarterChoice(Build, v, Stages, FuelNotch, Boosters, Landing);
-        public StarterChoice WithStages(int v) => new StarterChoice(Build, Engine, v, FuelNotch, Boosters, Landing);
-        public StarterChoice WithFuelNotch(int v) => new StarterChoice(Build, Engine, Stages, v, Boosters, Landing);
-        public StarterChoice WithBoosters(int v) => new StarterChoice(Build, Engine, Stages, FuelNotch, v, Landing);
-        public StarterChoice WithLanding(StarterLanding v) => new StarterChoice(Build, Engine, Stages, FuelNotch, Boosters, v);
+        public StarterChoice WithBuild(StarterBuild v) => new StarterChoice(v, Engine, Stages, FuelNotch, Boosters, Landing, Main);
+        public StarterChoice WithEngine(StarterEngine v) => new StarterChoice(Build, v, Stages, FuelNotch, Boosters, Landing, Main);
+        public StarterChoice WithStages(int v) => new StarterChoice(Build, Engine, v, FuelNotch, Boosters, Landing, Main);
+        public StarterChoice WithFuelNotch(int v) => new StarterChoice(Build, Engine, Stages, v, Boosters, Landing, Main);
+        public StarterChoice WithBoosters(int v) => new StarterChoice(Build, Engine, Stages, FuelNotch, v, Landing, Main);
+        public StarterChoice WithLanding(StarterLanding v) => new StarterChoice(Build, Engine, Stages, FuelNotch, Boosters, v, Main);
+        public StarterChoice WithMain(MainEngine v) => new StarterChoice(Build, Engine, Stages, FuelNotch, Boosters, Landing, v);
 
         /// <summary>Stable id. Standard omits the grade; Shop / Flight prefix it; landing appends "-lN" when not expend.</summary>
         public string Key
@@ -61,13 +70,15 @@ namespace Kestrel.Core.Designer
                 string body = StarterRocket.EngineId(Engine) + "-" + Stages + "-f" + FuelNotch + "-b" + Boosters;
                 if (Landing != StarterLanding.Expend)
                     body += "-l" + ((int)Landing).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (Main != MainEngine.Kestrel)
+                    body += "-m" + ((int)Main).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 return Build == StarterBuild.Standard ? body : StarterManufacturing.Id(Build) + "-" + body;
             }
         }
 
-        public bool Equals(StarterChoice o) => Build == o.Build && Engine == o.Engine && Stages == o.Stages && FuelNotch == o.FuelNotch && Boosters == o.Boosters && Landing == o.Landing;
+        public bool Equals(StarterChoice o) => Build == o.Build && Engine == o.Engine && Stages == o.Stages && FuelNotch == o.FuelNotch && Boosters == o.Boosters && Landing == o.Landing && Main == o.Main;
         public override bool Equals(object obj) => obj is StarterChoice o && Equals(o);
-        public override int GetHashCode() => (((((((int)Build * 8 + (int)Engine) * 8 + Stages) * 8 + FuelNotch) * 8) + Boosters) * 8) + (int)Landing;
+        public override int GetHashCode() => ((((((((int)Build * 8 + (int)Engine) * 8 + Stages) * 8 + FuelNotch) * 8) + Boosters) * 8) + (int)Landing) * 4 + (int)Main;
         public override string ToString() => Key;
     }
 
@@ -124,7 +135,8 @@ namespace Kestrel.Core.Designer
     {
         public const int FuelNotches = 5;
         public const int DefaultFuelNotch = 2;
-        public const int SaveVersion = 3;
+        /// <summary>4: Simple designer v2 adds "main" (wren / kestrel / condor). 1-3 still load (main = Kestrel).</summary>
+        public const int SaveVersion = 4;
         public static readonly IReadOnlyList<StarterLanding> LandingOrder = new[] { StarterLanding.Expend, StarterLanding.Haven, StarterLanding.Pad };
         /// <summary>Fuel size per notch, in percent of the base rocket's propellant.</summary>
         public static readonly IReadOnlyList<int> FuelPercents = new[] { -20, -10, 0, 10, 20 };
@@ -132,6 +144,9 @@ namespace Kestrel.Core.Designer
         public static readonly IReadOnlyList<StarterEngine> EngineOrder = new[] { StarterEngine.Kerosene, StarterEngine.Methane };
         public static readonly IReadOnlyList<int> StageValues = new[] { 1, 2, 3 };
         public static readonly IReadOnlyList<int> BoosterValues = new[] { 0, 2, 4 };
+        public static readonly IReadOnlyList<MainEngine> MainOrder = new[] { MainEngine.Wren, MainEngine.Kestrel, MainEngine.Condor };
+        /// <summary>Main-engine push against the base rocket's first stage (sea-level thrust). Kestrel is the base.</summary>
+        public static double MainPushFactor(MainEngine m) => m == MainEngine.Wren ? 0.72 : m == MainEngine.Condor ? 1.4 : 1.0;
 
         readonly Catalog catalog;
         readonly JsonObject baseDesign;
@@ -174,6 +189,10 @@ namespace Kestrel.Core.Designer
         public int Boosters { get => choice.Boosters; set => Set(choice.WithBoosters(value)); }
         /// <summary>Throw away, Haven, or pad return (missions that need landing only).</summary>
         public StarterLanding Landing { get => choice.Landing; set => Set(choice.WithLanding(value)); }
+        /// <summary>Simple designer v2 main engine (first stage push).</summary>
+        public MainEngine Main { get => choice.Main; set => Set(choice.WithMain(value)); }
+        /// <summary>Set the whole setting at once (Undo, the one-tap fix). Clamped like the controls.</summary>
+        public void SetChoice(StarterChoice c) => Set(c);
         public int FuelPercent => choice.FuelPercent;
 
         // ---- what each control offers on this mission ----
@@ -258,6 +277,13 @@ namespace Kestrel.Core.Designer
             return verdicts[c] = j.Verdict;
         }
 
+        /// <summary>The cached verdict for any setting, without flying (the Simple designer's option notes and fix).</summary>
+        public bool TryVerdictFor(StarterChoice c, out StarterVerdict v) => verdicts.TryGetValue(c, out v);
+
+        /// <summary>Which settings the predictor warms after the current one. Null: the Starter controls' one-tap
+        /// neighbours. The Simple designer sets <see cref="SimpleDesigner.Neighbours"/>.</summary>
+        public Func<StarterChoice, IEnumerable<StarterChoice>> NeighbourSource { get; set; }
+
         /// <summary>The cached verdict for the current setting, without flying. False while it is still being checked.</summary>
         public bool TryVerdict(out StarterVerdict v) => verdicts.TryGetValue(choice, out v);
 
@@ -297,6 +323,7 @@ namespace Kestrel.Core.Designer
         {
             var c = choice;
             foreach (var b in BuildOrder) if (b != c.Build) yield return c.WithBuild(b);
+            foreach (var m in MainOrder) if (m != c.Main) yield return c.WithMain(m);
             foreach (var e in EngineOrder) if (e != c.Engine) yield return c.WithEngine(e);
             yield return c.WithFuelNotch(c.FuelNotch + 1);
             yield return c.WithFuelNotch(c.FuelNotch - 1);
@@ -315,7 +342,7 @@ namespace Kestrel.Core.Designer
         {
             next = choice;
             if (!verdicts.ContainsKey(choice)) return true;
-            foreach (var n in Neighbours())
+            foreach (var n in NeighbourSource != null ? NeighbourSource(choice) : Neighbours())
             {
                 if (!Clamp(n).Equals(n) || verdicts.ContainsKey(n)) continue;
                 next = n;
@@ -414,6 +441,9 @@ namespace Kestrel.Core.Designer
             for (int i = 0; i < stages.Count; i++) EnsureFit(c, d, PartRef.Stage(i));
             if (d.Obj("strapOns") is JsonObject sob && sob.Num("count") > 0) EnsureFit(c, d, PartRef.Boosters);
 
+            // 2b) Simple designer v2 main engine: Wren / Condor re-pick the first stage's engine and count.
+            if (want.Main != MainEngine.Kestrel) SetMainPush(c, d, PartRef.Stage(0), MainPushFactor(want.Main));
+
             // 3) fuel notch: every core stage scales from what it carries after steps 1-2
             double k = 1 + FuelPercentOf(Math.Max(0, Math.Min(FuelNotches - 1, want.FuelNotch))) / 100.0;
             if (k != 1)
@@ -441,6 +471,11 @@ namespace Kestrel.Core.Designer
 
             // 6) manufacturing: shop scrap vs flight hardware (standard leaves the winner alone)
             StarterManufacturing.Apply(c, d, want.Build);
+
+            // 7) Simple designer v2 flight computer: any setting other than the mission's own rocket flies with the
+            // closed-loop insertion guidance (#341) and a max-Q throttle-down, so a bigger tank or a stronger engine is
+            // judged on its reach, not on a pitch program tuned for another rocket. The base rocket stays byte-identical.
+            if (!want.Equals(baseChoice)) ArmFlightComputer(d);
 
             // The mission stamp Home and the board use (payload type and mass, orbit, budget, missionId).
             if (mission != null) HomeAutoBuild.ApplyMission(c, d, mission);
@@ -471,6 +506,58 @@ namespace Kestrel.Core.Designer
             HangarEditor.SetEngine(c, d, p, best.id);
             int n = Math.Max(1, (int)Math.Round(count * want / best.thrustVac));
             HangarEditor.SetEngineCount(d, p, n);
+        }
+
+        /// <summary>Max-Q throttle-down (percent) the Simple flight computer arms when the design has none.</summary>
+        public const double FlightComputerMaxQPercent = 70;
+
+        /// <summary>Simple designer v2: fit the closed-loop guidance computer (avionics.guidanceComputer) and, when the
+        /// design has no max-Q law, a <see cref="FlightComputerMaxQPercent"/> throttle-down. Same JSON keys the full
+        /// designer writes, so the flight, the predictor and the price all read them.</summary>
+        public static void ArmFlightComputer(JsonObject d)
+        {
+            if (d == null) return;
+            var av = d.Obj("avionics");
+            if (av == null) { av = new JsonObject(); JsonMut.Set(av, "tier", "standard"); JsonMut.Set(d, "avionics", av); }
+            JsonMut.Set(av, "guidanceComputer", true);
+            var g = d.Obj("guidance");
+            if (g == null) { g = new JsonObject(); JsonMut.Set(d, "guidance", g); }
+            if (!g.ContainsKey("maxQThrottle")) JsonMut.Set(g, "maxQThrottle", FlightComputerMaxQPercent);
+        }
+
+        /// <summary>Simple designer v2: re-pick the part's engine (same fuel and sea-level/vacuum kind) and count so the
+        /// total push is about <paramref name="factor"/> times today's, within the engine-fit rule. Prefers a result on
+        /// the asked side of today's push (more for Condor, less for Wren), so the three choices stay ordered.</summary>
+        public static void SetMainPush(Catalog c, JsonObject d, PartRef p, double factor)
+        {
+            var s = HangarParts.Body(d, p);
+            if (s == null || !c.EngineById.TryGetValue(s.Str("engine") ?? "", out var cur)) return;
+            int n0 = Math.Max(1, (int)s.Num("engineCount"));
+            bool vac = cur.thrustSL == 0;
+            double per0 = vac ? cur.thrustVac : cur.thrustSL;
+            if (!(per0 > 0)) return;
+            double total = per0 * n0, target = total * factor;
+            double bd = s.Num("diameter"), pack = DesignerLimits.Active.pack;
+            Engine best = null; int bestN = 0; double bestScore = double.MaxValue;
+            foreach (var e in c.Engines)
+            {
+                if (e.propellant != cur.propellant || (e.thrustSL == 0) != vac) continue;
+                double per = vac ? e.thrustVac : e.thrustSL;
+                if (!(per > 0)) continue;
+                double ed = EnginePoint.Of(e, "default").diameter;
+                int max = ed > 0 ? (int)Math.Floor(pack * bd * bd / (ed * ed) + 1e-9) : 9;
+                max = Math.Min(max, 9);
+                for (int k = 1; k <= max; k++)
+                {
+                    double got = per * k;
+                    bool rightSide = factor > 1 ? got > total * 1.04 : got < total * 0.96;
+                    double score = Math.Abs(Math.Log(got / target)) + (rightSide ? 0 : 10) + (e.id == cur.id ? 0 : 0.01);
+                    if (score < bestScore) { bestScore = score; best = e; bestN = k; }
+                }
+            }
+            if (best == null) return;
+            if (best.id != cur.id) HangarEditor.SetEngine(c, d, p, best.id);
+            if (bestN != n0 || best.id != cur.id) HangarEditor.SetEngineCount(d, p, bestN);
         }
 
         /// <summary>Validate's engine-fit rule (count × engine diameter² ≤ pack × body diameter²).</summary>
@@ -578,6 +665,7 @@ namespace Kestrel.Core.Designer
             o.Add("fuelNotch", (double)choice.FuelNotch);
             o.Add("boosters", (double)choice.Boosters);
             o.Add("landing", LandingId(choice.Landing));
+            o.Add("main", MainId(choice.Main));
             return o;
         }
 
@@ -587,11 +675,12 @@ namespace Kestrel.Core.Designer
         {
             if (saved == null || saved.Str("mission") != (MissionId ?? "")) return false;
             int v = (int)saved.Num("v");
-            if (v != SaveVersion && v != 1 && v != 2) return false;
+            if (v < 1 || v > SaveVersion) return false;
             if (!TryEngine(saved.Str("engine"), out var e)) return false;
             if (!StarterManufacturing.TryParse(saved.Str("build"), out var build)) build = StarterBuild.Standard;
-            StarterLanding land = v >= SaveVersion ? LandingOf(saved.Str("landing")) : StarterLanding.Expend;
-            Apply(Clamp(new StarterChoice(build, e, (int)saved.Num("stages"), (int)saved.Num("fuelNotch"), (int)saved.Num("boosters"), land)));
+            StarterLanding land = v >= 3 ? LandingOf(saved.Str("landing")) : StarterLanding.Expend;
+            var main = v >= 4 ? MainOf(saved.Str("main")) : MainEngine.Kestrel;
+            Apply(Clamp(new StarterChoice(build, e, (int)saved.Num("stages"), (int)saved.Num("fuelNotch"), (int)saved.Num("boosters"), land, main)));
             return true;
         }
 
@@ -619,6 +708,9 @@ namespace Kestrel.Core.Designer
             StarterLanding.Pad => StarterScreen.LandingPad,
             _ => StarterScreen.LandingExpend,
         };
+
+        public static string MainId(MainEngine m) => m == MainEngine.Wren ? "wren" : m == MainEngine.Condor ? "condor" : "kestrel";
+        public static MainEngine MainOf(string id) => id == "wren" ? MainEngine.Wren : id == "condor" ? MainEngine.Condor : MainEngine.Kestrel;
 
         public static string LandingId(StarterLanding l) => l switch
         {
@@ -657,7 +749,8 @@ namespace Kestrel.Core.Designer
             int f = IsFuelNotchAllowed(want.FuelNotch) ? want.FuelNotch : choice.FuelNotch;
             int b = IsBoostersAllowed(want.Boosters) ? want.Boosters : (IsBoostersAllowed(choice.Boosters) ? choice.Boosters : Default.Boosters);
             var land = LandingVisible && IsLandingAllowed(want.Landing) ? want.Landing : (LandingVisible ? Default.Landing : StarterLanding.Expend);
-            return new StarterChoice(build, e, s, f, b, land);
+            var main = want.Main >= MainEngine.Wren && want.Main <= MainEngine.Condor ? want.Main : choice.Main;
+            return new StarterChoice(build, e, s, f, b, land, main);
         }
 
         void Set(StarterChoice want) => Apply(Clamp(want));

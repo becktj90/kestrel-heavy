@@ -57,6 +57,9 @@ namespace Kestrel.Core.Designer
         /// <see cref="High"/>; circular: <see cref="Short"/>/<see cref="Orbit"/> in <see cref="Cause"/>; ellipse/C3: <see cref="Low"/>/
         /// <see cref="High"/>/<see cref="Shape"/>); in the band but failing a result-screen gate gets <see cref="Goal"/> in <see cref="Miss"/>.</summary>
         public bool Passes;
+        /// <summary>The predictor flight's rocket-equation delta-v and peak g (NaN without a flight). The Simple designer
+        /// meter scores stars from these with <see cref="MissionScore.Stars"/>, as the result card does.</summary>
+        public double IdealDv = double.NaN, MaxG = double.NaN;
 
         /// <summary>This verdict as the one verdict source (<see cref="FlightVerdict"/>).</summary>
         /// <summary>The predictor flight ended on a seeded random event (bad mixture, engine-out): not certain either way.</summary>
@@ -103,6 +106,7 @@ namespace Kestrel.Core.Designer
         public static StarterVerdict Judge(Catalog c, Design design, CampaignMission mission, SimResult sim, bool? fits)
         {
             var v = new StarterVerdict { Failure = sim?.failure, Outcome = sim?.outcome };
+            if (sim != null) { v.IdealDv = sim.idealDeltaV; v.MaxG = sim.maxG; }
             if (fits == false) { v.Cause = Fit; return v; }
             v.Cause = CauseOf(v.Failure);
             if (v.Cause != null || v.Failure != null || sim == null || mission == null) return v;
