@@ -148,6 +148,10 @@ namespace Kestrel.Slice
             {
                 var score = flight.Decisions.Score();
                 if (score != null) facts.TimingMedal = FlightVerdict.Medal(score.Medal, facts.Passed); // DECISIONS #83
+                // Skill stars: the STAGE taps, the max-Q throttle and the top stage's fuel at cutoff (SkillStars).
+                facts.Skill = flight.Decisions.Skill();
+                var hopRow = Row(mission) ?? ApogeeFallback(mission);
+                facts.Skill.Hop = hopRow != null && hopRow.TargetKind == "apogee";
             }
             Quote(facts);
             if (GameSession.IsTestFlight)

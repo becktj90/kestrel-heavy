@@ -15,6 +15,7 @@ namespace Kestrel.Core.Flight
         readonly double dt;
         readonly double omegaAir;
         bool ascentLost;
+        int stageNowSeen, stageBonusSeen;
 
         public AscentSim Sim { get; }
         /// <summary>Null flies the bare sim (no calls, no throttle commands).</summary>
@@ -100,6 +101,18 @@ namespace Kestrel.Core.Flight
             Sim.LivePitchOffsetRad = cmd.PitchOffsetRad;
             // A pressed jettison leaves now (no-op once the fairing is gone or for a design without one).
             if (cmd.JettisonFairing) Sim.JettisonFairingNow();
+            // Tap-to-stage: an early STAGE separates now; a timed one adds its hot-staging gain once. Both change only on a
+            // player tap, so a hands-off flight never reaches either.
+            if (cmd.StageNowSerial != stageNowSeen)
+            {
+                stageNowSeen = cmd.StageNowSerial;
+                Sim.StageNow();
+            }
+            if (cmd.StageBonusSerial != stageBonusSeen)
+            {
+                stageBonusSeen = cmd.StageBonusSerial;
+                Sim.AddProgradeDv(cmd.StageBonusMps);
+            }
             if (cmd.Lost && !ascentLost)
             {
                 ascentLost = true;
@@ -127,6 +140,8 @@ namespace Kestrel.Core.Flight
             double prop = Sim.PropellantFraction;
             if (double.IsNaN(prop)) prop = 1;
             double g = mass > 1 && Sim.LastThrust > 0 ? Sim.LastThrust / mass / Atmosphere.G0 : 0;
+            double vrIn = r > 0 ? (Sim.Y[2] * x + Sim.Y[3] * y) / r : 0;
+            double vtIn = r > 0 ? (x * Sim.Y[3] - y * Sim.Y[2]) / r : 0;
             return new AscentSample
             {
                 T = Sim.T,
@@ -144,6 +159,9 @@ namespace Kestrel.Core.Flight
                 StageIndex = Sim.StageIdx,
                 Thrusting = Sim.Thrusting,
                 MaxQThrottling = Sim.MaxQThrottling,
+                BurnLeftS = Sim.StageBurnLeftS,
+                BurnLeftKnown = true,
+                GammaRad = Math.Atan2(vrIn, Math.Abs(vtIn)),
             };
         }
     }

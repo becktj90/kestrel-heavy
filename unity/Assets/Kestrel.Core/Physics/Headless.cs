@@ -437,6 +437,81 @@ namespace Kestrel.Core.Physics
             return true;
         }
 
+        /// <summary>
+        /// Tap-to-stage: seconds of burn left in the burning stage at its current flow (propellant left over mass flow,
+        /// with the last guidance throttle). NaN while coasting, on the last stage's cutoff, or with no flow. Read only.
+        /// </summary>
+        public double StageBurnLeftS
+        {
+            get
+            {
+                if (!Thrusting || Done || StageIdx < 0 || StageIdx >= st.Length) return double.NaN;
+                double flow = st[StageIdx].mdot * (thrustScale > 0 ? thrustScale : 1);
+                if (!(flow > 0)) return double.NaN;
+                double left = Y[4] - StageEndMass();
+                return left > 0 ? left / flow : 0;
+            }
+        }
+
+        /// <summary>Tap-to-stage: propellant (kg) the player threw away by staging before burnout (<see cref="StageNow"/>).</summary>
+        public double EarlyStagePropKg { get; private set; }
+        /// <summary>Tap-to-stage: the hot-staging gain the player's timed taps added (m/s, <see cref="AddProgradeDv"/>).</summary>
+        public double PlayerStagingDvMps { get; private set; }
+
+        /// <summary>
+        /// Tap-to-stage: the player pressed STAGE early. The burning stage separates now, with the propellant it still
+        /// carries thrown away, exactly as the burnout branch separates it (monitor separation check, the next stage's
+        /// mass, the separation and ignition events and hooks). Never the last stage (it has nothing to separate from).
+        /// Nothing calls this without a player tap, so the batch, the predictor and every golden fly as before.
+        /// Returns false (no-op) when there is nothing to separate.
+        /// </summary>
+        public bool StageNow()
+        {
+            if (Done || !Thrusting || StageIdx < 0 || StageIdx >= st.Length - 1) return false;
+            double x = Y[0], yy = Y[1], vx = Y[2], vy = Y[3];
+            double r = JsMath.Hypot(x, yy);
+            double alt = r - Gravity.R_EARTH;
+            double ux = x / r, uy = yy / r, tx = -uy, ty = ux;
+            double vr = vx * ux + vy * uy, vt = vx * tx + vy * ty;
+            double spd = JsMath.Hypot(vx, vy);
+            double vrel = JsMath.Hypot(vx + omegaAir * yy, vy - omegaAir * x);
+            double left = Y[4] - StageEndMass();
+            if (left > 0) EarlyStagePropKg += left;
+            Events.Add(new SimEvent { t = T, type = "burnout", stage = StageIdx + 1, alt = alt, v = spd,
+                gamma = Math.Atan2(vr, Math.Abs(vt)) * 180 / Math.PI });
+            if (o.monitor != null && o.monitor.OnSeparation(T, alt, Dynamic(alt, vrel), StageIdx, st[StageIdx].dryMass, upperMass[StageIdx + 1]))
+            {
+                Fail(alt, spd);
+                return true;
+            }
+            StageIdx++;
+            Y[4] = upperMass[StageIdx] - (fairingDropped ? o.fairingMassKg : 0);
+            Events.Add(new SimEvent { t = T, type = "separation", stage = StageIdx, alt = alt });
+            Events.Add(new SimEvent { t = T, type = "ignition", stage = StageIdx + 1, alt = alt });
+            if (hook != null)
+            {
+                hook.OnStageSeparation(StageIdx, Pos(), Vel());
+                hook.OnIgnition(StageIdx + 1, T);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Tap-to-stage: a timed STAGE tap hot-stages the next engine (StagingWindow). The sim's automatic staging has no
+        /// coast between burnout and the next ignition; a real sequencer coasts a second or two and pays gravity loss
+        /// (g·sinγ per second) for it. The tap's grade sets the gap it saved and this adds that velocity back along the
+        /// flight path. No-op on a bad value, a finished flight or a standstill.
+        /// </summary>
+        public void AddProgradeDv(double dvMps)
+        {
+            if (Done || !(dvMps > 0) || double.IsInfinity(dvMps)) return;
+            double v = JsMath.Hypot(Y[2], Y[3]);
+            if (!(v > 1)) return;
+            Y[2] += dvMps * Y[2] / v;
+            Y[3] += dvMps * Y[3] / v;
+            PlayerStagingDvMps += dvMps;
+        }
+
         public AscentSim(IList<SimStage> stages, SimOptions opts)
         {
             stagesIn = stages; o = opts; st = Headless.Normalize(stages);

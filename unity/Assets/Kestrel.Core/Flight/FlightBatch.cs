@@ -36,6 +36,8 @@ namespace Kestrel.Core.Flight
         public bool guidanceComputer, guidanceInControl, nudgeHeldByGuidance, upperOut;
         public double handoffAltKm = double.NaN, handoffGammaDeg = double.NaN, handoffLiftRatio = double.NaN;
         public long costMinor;
+        /// <summary>What the pilot did (SkillStars inputs). Hands-off for the campaign batch; a scripted pilot in tests.</summary>
+        public SkillFlight skill;
         public readonly List<string> redKinds = new List<string>();
     }
 
@@ -101,6 +103,13 @@ namespace Kestrel.Core.Flight
         /// A design whose tier is 1, 2, 3 or kid still has the private gentle latch, and this flight is then not a pass.
         /// </summary>
         public static CampaignFlight Fly(Catalog catalog, CampaignMission mission, Design design, ulong seed)
+            => Fly(catalog, mission, design, seed, null);
+
+        /// <summary>
+        /// The same flight with a pilot called after every step (taps through the director: STAGE, max-Q). Null flies
+        /// hands-off. Tests use it to fly the skill prompts the way a skilled player would (SkillFlightTests).
+        /// </summary>
+        public static CampaignFlight Fly(Catalog catalog, CampaignMission mission, Design design, ulong seed, Action<AscentDirector, AscentSim> pilot)
         {
             var flight = new CampaignFlight
             {
@@ -152,6 +161,7 @@ namespace Kestrel.Core.Flight
                 while (true)
                 {
                     bool more = run.Step();
+                    if (more && pilot != null) pilot(director, run.Sim);
                     if (releases && !separated)
                     {
                         if (run.Sim.StageIdx == coreSerial)
@@ -224,9 +234,23 @@ namespace Kestrel.Core.Flight
                 flight.criterion = criterion;
                 flight.passed = FlightDebrief.GoalMet(mission, intact, flight.apoKm * 1000.0, flight.periKm * 1000.0, flight.maxG, flight.landingGrade, FlightDebrief.FromFlight(flight));
 
-                double gLimit = GLimit(catalog, design, mission);
                 bool landingRequired = mission.LandingRequired;
-                flight.stars = MissionScore.Stars(flight.passed, flight.margin, flight.costKc, flight.budgetKc, landingRequired, MissionScore.IsPerfect(flight.landingGrade), flight.maxG, gLimit);
+                // Skill stars: the batch flies hands-off (auto-staging, no throttle-down, autopilot landing), so a pass is
+                // one star by the same rules the card uses (SkillStars).
+                var skill = director.Skill();
+                skill.Hop = mission.TargetKind == "apogee";
+                skill.EarlyPropKg = run.Sim.EarlyStagePropKg;
+                flight.skill = skill;
+                flight.stars = SkillStars.Evaluate(new SkillStarInputs
+                {
+                    Passed = flight.passed,
+                    Skill = skill,
+                    LandingApplies = landingRequired,
+                    LandingGrade = flight.landingGrade,
+                    LandingMissM = flight.landingMissM,
+                    LandingByHand = false,
+                    FuelSpare = skill.Hop ? double.NaN : skill.FinalPropLeft,
+                }).Stars;
                 flight.score = MissionScore.Points(flight.passed, flight.margin, flight.costKc, flight.budgetKc, landingRequired ? flight.landingGrade : null);
             }
             catch (Exception ex)

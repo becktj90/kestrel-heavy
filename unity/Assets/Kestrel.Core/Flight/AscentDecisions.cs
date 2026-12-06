@@ -49,6 +49,12 @@ namespace Kestrel.Core.Flight
         public bool Thrusting;
         /// <summary>DECISIONS #89: the design's own max-Q law held the throttle down on this step (AscentSim.MaxQThrottling).</summary>
         public bool MaxQThrottling;
+        /// <summary>Tap-to-stage: seconds of burn left in the burning stage (AscentSim.StageBurnLeftS). Read only when
+        /// <see cref="BurnLeftKnown"/>; a hand-built sample without it times the STAGE window from when it opened.</summary>
+        public double BurnLeftS;
+        public bool BurnLeftKnown;
+        /// <summary>Flight-path angle, radians above the local horizontal (inertial). The hot-staging gain reads it.</summary>
+        public double GammaRad;
     }
 
     /// <summary>What the next integrator step should apply. Scale 1 and offset 0 are a no-op.</summary>
@@ -61,6 +67,11 @@ namespace Kestrel.Core.Flight
         /// <summary>The player pressed JETTISON FAIRING: the fairing leaves the stack on the next step
         /// (AscentSim.JettisonFairingNow). Only a touched press sets it; Auto-assist keeps the sim's own release.</summary>
         public bool JettisonFairing;
+        /// <summary>Tap-to-stage: changes once per early STAGE tap; DirectedFlight separates the stage now (AscentSim.StageNow).</summary>
+        public int StageNowSerial;
+        /// <summary>Tap-to-stage: changes once per hot-staging gain; DirectedFlight adds <see cref="StageBonusMps"/> along the path.</summary>
+        public int StageBonusSerial;
+        public double StageBonusMps;
     }
 
     /// <summary>Portrait HUD numbers. Points, not pixels. The action zone is the thumb reach.</summary>
@@ -88,6 +99,16 @@ namespace Kestrel.Core.Flight
         public bool PrimaryDeclines;
         public double Marker, GreenStart, GreenEnd, LeftS;
         public bool InGreen;
+        /// <summary>Tap-to-stage ring: where the Good, Great and Perfect zones start (0..1). <see cref="Zoned"/> marks a
+        /// STAGE prompt; other prompts keep the single green zone.</summary>
+        public bool Zoned;
+        public double GoodStart, GreatStart, PerfectStart;
+        /// <summary>A prompt that never blocks Skip or coast-warp's skip (STAGE, max-Q): skipping auto-resolves it.</summary>
+        public bool Soft;
+        /// <summary>The prompt row's second button. Null keeps "Skip".</summary>
+        public string SkipLabel;
+        /// <summary>One line for VoiceOver when the prompt opens.</summary>
+        public string Spoken;
     }
 
     /// <summary>Plan vs flown samples for the trajectory card. The plan is a shape, not a second integrator.</summary>
@@ -130,7 +151,6 @@ namespace Kestrel.Core.Flight
         public bool PlayerFlew, PayloadDamaged;
         public bool AltitudeHit, SpeedHit, FuelHit, CleanStaging, PeakGHit;
         public double FairingFlux, PeakAltM, PeakSpeed, PeakG;
-        public int StarBonus;
         public string Summary;
     }
 
@@ -252,17 +272,6 @@ namespace Kestrel.Core.Flight
             if (late > 0) return AscentMedal.Bronze;
             if (good == 0 && perfect > 0 && playerFlew) return AscentMedal.Gold;
             return AscentMedal.Silver;
-        }
-
-        /// <summary>A gold timing medal adds one star, capped at 3. MissionScore.Stars itself stays the pass formula.</summary>
-        public static int StarBonus(AscentMedal medal) => medal == AscentMedal.Gold ? 1 : 0;
-
-        public static int ApplyStars(int stars, AscentMedal medal)
-        {
-            if (stars < 0) stars = 0;
-            if (stars > 3) stars = 3;
-            int sum = stars + StarBonus(medal);
-            return sum > 3 ? 3 : sum;
         }
 
         public static AscentVehicle FromDesign(Design design, Catalog catalog, EventSchedule schedule, SeededWind wind, double qLimPa, double targetAltM, bool gentle, IList<BonusGoal> bonuses, ulong designHash, ulong missionSeed)
@@ -406,6 +415,10 @@ namespace Kestrel.Core.Flight
             public double Age;
             public AscentGrade Grade;
             public bool Accept, Touched;
+            /// <summary>Tap-to-stage: the STAGE grade, and a hot-staging gain still to add at separation.</summary>
+            public StageTapGrade StageGrade;
+            public bool BonusPending;
+            public double BonusMps;
         }
 
         /// <summary>When the fairing call resolved (sim s, m, m/s); NaN until then. The trajectory rail lights Fairing
@@ -429,6 +442,18 @@ namespace Kestrel.Core.Flight
         bool lost, payloadDamaged, playerFlew;
         double peakAlt, peakSpeed, peakG, fairingFlux;
         string lossKind, lossKid, lossEngineer;
+        /// <summary>Max-Q throttle (fun upgrade 3): the THROTTLE DOWN / THROTTLE UP prompt and its grade.</summary>
+        readonly MaxQCall maxQ;
+        int stageNowSerial, stageBonusSerial;
+        double stageBonusMps, stagingBonusTotal;
+        double lastThrustProp = double.NaN, finalPropLeft = double.NaN;
+        bool wasThrusting;
+        /// <summary>Counts STAGE taps and grades (any change), so a HUD can play a haptic or announce once per change.</summary>
+        public int StageSerial { get; private set; }
+        /// <summary>The latest STAGE grade (None before the first).</summary>
+        public StageTapGrade LastStageGrade { get; private set; }
+        /// <summary>The max-Q throttle prompt (read-only for the HUD; taps go through <see cref="Choose"/>).</summary>
+        public MaxQCall MaxQ => maxQ;
 
         public bool AutoAssist { get; set; }
         public bool Engineer { get; private set; }
@@ -500,6 +525,8 @@ namespace Kestrel.Core.Flight
             AutoAssist = autoAssist;
             Engineer = engineer;
             ReduceMotion = reduceMotion;
+            bool law = this.vehicle.MaxQSet && AscentDecisions.OfferedThrottle(true, this.vehicle.MaxQRaw, 0) < 1;
+            maxQ = new MaxQCall(this.vehicle.QLimPa, law, this.vehicle.ThrottleMin, reduceMotion);
             BuildCalls();
             Command = new AscentCommand { ThrottleScale = 1 };
         }
@@ -542,6 +569,8 @@ namespace Kestrel.Core.Flight
             if (sample.AltM > peakAlt) peakAlt = sample.AltM;
             if (sample.SpeedMps > peakSpeed) peakSpeed = sample.SpeedMps;
             MaxQBeatStep(sample);
+            maxQ.Step(sample);
+            TrackFuel(sample);
             if (sample.G > peakG) peakG = sample.G;
             if (lastTrackT < 0 || sample.T - lastTrackT >= 0.4)
             {
@@ -555,6 +584,7 @@ namespace Kestrel.Core.Flight
             for (int i = 0; i < calls.Count; i++)
             {
                 var c = calls[i];
+                if (c.Kind == AscentCall.Staging) { StagingStep(c, sample, dt); continue; }
                 if (c.Phase != Phase.Open) continue;
                 c.Age += dt;
                 // Physics (KH-7 follow-up): the fairing's green zone waits for the heat gate, the first time ½ρv³ drops
@@ -575,6 +605,14 @@ namespace Kestrel.Core.Flight
 
         public bool Choose(AscentCall kind, bool accept)
         {
+            if (kind == AscentCall.MaxQ)
+            {
+                if (!maxQ.Toggle()) return false;
+                playerFlew = true;
+                Refresh(last);
+                return true;
+            }
+            if (kind == AscentCall.Staging) return TapStage();
             var c = Find(kind, Phase.Open);
             if (c == null) return false;
             Resolve(c, accept, GradeFor(c, last), true, last);
@@ -598,35 +636,70 @@ namespace Kestrel.Core.Flight
 
         public bool Skip(AscentCall kind)
         {
+            if (kind == AscentCall.MaxQ)
+            {
+                bool declined = maxQ.Decline();
+                Refresh(last);
+                return declined;
+            }
             var c = Find(kind, Phase.Open);
             if (c == null) return false;
+            if (c.Kind == AscentCall.Staging)
+            {
+                // AUTO: the stage separates by itself at burnout, as it always did. No bonus, never stuck.
+                ResolveStage(c, StageTapGrade.Auto, false);
+                Refresh(last);
+                return true;
+            }
             Resolve(c, AutopilotAccept(c, last), AscentGrade.Late, false, last);
             Refresh(last);
             return true;
         }
 
+        /// <summary>Calls the player must decide: they block Skip and stop a skip. The soft prompts (STAGE and max-Q) are not
+        /// counted: skipping flies through them and they resolve themselves (auto-stage, design throttle).</summary>
         public int OpenCount
         {
             get
             {
                 int n = 0;
+                for (int i = 0; i < calls.Count; i++) if (calls[i].Phase == Phase.Open && calls[i].Kind != AscentCall.Staging) n++;
+                return n;
+            }
+        }
+
+        /// <summary>Every prompt on the HUD, soft ones included. Coast warp holds ×1 while any is up, so a tap is always possible.</summary>
+        public int PromptCount
+        {
+            get
+            {
+                int n = maxQ.PromptOpen ? 1 : 0;
                 for (int i = 0; i < calls.Count; i++) if (calls[i].Phase == Phase.Open) n++;
                 return n;
             }
         }
 
+        /// <summary>True while a STAGE prompt is up.</summary>
+        public bool StagingOpen => Find(AscentCall.Staging, Phase.Open) != null;
+
         public AscentPrompt[] OpenPrompts()
         {
-            int n = OpenCount;
-            if (n > AscentLayout.MaxPrompts) n = AscentLayout.MaxPrompts;
-            var list = new AscentPrompt[n];
-            int w = 0;
-            for (int i = 0; i < calls.Count && w < n; i++)
+            var list = new List<AscentPrompt>(AscentLayout.MaxPrompts);
+            // Anomalies first (they can lose the rocket), then max-Q, then the rest in flight order.
+            for (int i = 0; i < calls.Count && list.Count < AscentLayout.MaxPrompts; i++)
             {
-                if (calls[i].Phase != Phase.Open) continue;
-                list[w++] = Describe(calls[i], last);
+                var c = calls[i];
+                if (c.Phase != Phase.Open || (c.Kind != AscentCall.EngineOut && c.Kind != AscentCall.FuelBalance)) continue;
+                list.Add(Describe(c, last));
             }
-            return list;
+            if (maxQ.PromptOpen && list.Count < AscentLayout.MaxPrompts) list.Add(DescribeMaxQ(last));
+            for (int i = 0; i < calls.Count && list.Count < AscentLayout.MaxPrompts; i++)
+            {
+                var c = calls[i];
+                if (c.Phase != Phase.Open || c.Kind == AscentCall.EngineOut || c.Kind == AscentCall.FuelBalance) continue;
+                list.Add(Describe(c, last));
+            }
+            return list.ToArray();
         }
 
         public AscentGrade GradeOf(AscentCall kind)
@@ -635,7 +708,7 @@ namespace Kestrel.Core.Flight
             return c != null ? c.Grade : AscentGrade.None;
         }
 
-        public bool IsOpen(AscentCall kind) => Find(kind, Phase.Open) != null;
+        public bool IsOpen(AscentCall kind) => kind == AscentCall.MaxQ ? maxQ.PromptOpen : Find(kind, Phase.Open) != null;
 
         /// <summary>
         /// PR5 coast warp (read-only): sim seconds until the next call could arm, from the last sample and the caller's
@@ -647,6 +720,9 @@ namespace Kestrel.Core.Flight
         {
             var s = last;
             double best = double.PositiveInfinity;
+            // Max-Q: the first stage's climb through the air can reach the prompt at any moment.
+            if (maxQ.PromptOpen) return 0;
+            if (maxQ.Phase == MaxQPhase.Waiting && maxQ.CanThrottle && s.StageIndex == 0 && s.AltM < MaxQCall.MaxArmAltM) best = 0;
             for (int i = 0; i < calls.Count; i++)
             {
                 var c = calls[i];
@@ -666,7 +742,10 @@ namespace Kestrel.Core.Flight
                         if (s.StageIndex == 0) t = 0;
                         break;
                     case AscentCall.Staging:
-                        if (c.Stage == s.StageIndex) t = Until(s.PropFraction - 0.12, propRatePerS);
+                        if (c.Stage == s.StageIndex)
+                            t = s.BurnLeftKnown && !double.IsNaN(s.BurnLeftS)
+                                ? Math.Max(0, s.BurnLeftS - StagingWindow.Open(ReduceMotion))
+                                : Until(s.PropFraction - 0.12, propRatePerS);
                         else if (c.Stage > s.StageIndex) t = Until(s.PropFraction, propRatePerS);
                         break;
                     case AscentCall.EngineOut:
@@ -701,14 +780,21 @@ namespace Kestrel.Core.Flight
             {
                 var c = calls[i];
                 if (c.Phase != Phase.Done) continue;
+                if (c.Kind == AscentCall.Staging)
+                {
+                    // Tap-to-stage: a separation by itself (Auto) is not a decision, so it neither earns nor costs timing
+                    // credit. Great/Perfect count as perfect, Good as good, a too-early tap as late.
+                    var sg = c.StageGrade;
+                    if (StagingWindow.Skilled(sg)) perfect++;
+                    else if (sg == StageTapGrade.Good) good++;
+                    else if (sg == StageTapGrade.Early) late++;
+                    if (sg == StageTapGrade.Early) stagingLate = true;
+                    else stagingOk = true;
+                    continue;
+                }
                 if (c.Grade == AscentGrade.Perfect) perfect++;
                 else if (c.Grade == AscentGrade.Good) good++;
                 else if (c.Grade == AscentGrade.Late) late++;
-                if (c.Kind == AscentCall.Staging)
-                {
-                    if (c.Grade == AscentGrade.Late) stagingLate = true;
-                    else stagingOk = true;
-                }
             }
             var medal = AscentDecisions.MedalFrom(perfect, good, late, playerFlew);
             var score = new AscentFlightScore
@@ -724,7 +810,6 @@ namespace Kestrel.Core.Flight
                 PeakAltM = peakAlt,
                 PeakSpeed = peakSpeed,
                 PeakG = peakG,
-                StarBonus = AscentDecisions.StarBonus(medal),
                 CleanStaging = vehicle.BonusClean && stagingOk && !stagingLate,
                 FuelHit = vehicle.BonusFuel && AscentDecisions.FuelEfficient(last.LossGravity, last.LossDrag, last.LossSteering),
                 AltitudeHit = vehicle.BonusAltitude && vehicle.AltitudeTargetM > 0 && peakAlt >= vehicle.AltitudeTargetM,
@@ -733,6 +818,169 @@ namespace Kestrel.Core.Flight
             };
             score.Summary = Summary(score);
             return score;
+        }
+
+        // ---- Tap-to-stage (fun upgrade 2) ----
+
+        /// <summary>Burn seconds left for an open STAGE call: the sim's own figure, or (a hand-built sample) counted down from
+        /// when the window opened.</summary>
+        double BurnLeft(Call c, in AscentSample s)
+        {
+            if (s.BurnLeftKnown && !double.IsNaN(s.BurnLeftS)) return s.BurnLeftS;
+            double left = StagingWindow.Open(ReduceMotion) - c.Age;
+            return left > 0 ? left : 0;
+        }
+
+        void StagingStep(Call c, in AscentSample sample, double dt)
+        {
+            if (c.Phase == Phase.Done)
+            {
+                // A timed tap's hot-staging gain lands on the step the stage actually separated.
+                if (c.BonusPending && (sample.StageIndex > c.Stage || !sample.Thrusting))
+                {
+                    c.BonusPending = false;
+                    if (sample.StageIndex > c.Stage && sample.Thrusting)
+                    {
+                        double r = Gravity.R_EARTH + Math.Max(0, sample.AltM);
+                        double g = Gravity.MU_EARTH / (r * r);
+                        c.BonusMps = StagingWindow.BonusMps(c.StageGrade, g, sample.GammaRad);
+                        if (c.BonusMps > 0)
+                        {
+                            stageBonusMps = c.BonusMps;
+                            stageBonusSerial++;
+                            stagingBonusTotal += c.BonusMps;
+                        }
+                    }
+                }
+                return;
+            }
+            if (c.Phase != Phase.Open) return;
+            c.Age += dt;
+            // No tap: the stage separated by itself at burnout (or the flight stopped burning). Auto, no bonus.
+            bool over = sample.StageIndex > c.Stage || !sample.Thrusting
+                || (!sample.BurnLeftKnown && c.Age >= StagingWindow.Open(ReduceMotion));
+            if (over) ResolveStage(c, StageTapGrade.Auto, false);
+        }
+
+        /// <summary>The STAGE button. Good/Great/Perfect hot-stage at burnout (a small gain); earlier stages now and wastes the
+        /// propellant left. False when no STAGE window is open.</summary>
+        bool TapStage()
+        {
+            var c = Find(AscentCall.Staging, Phase.Open);
+            if (c == null) return false;
+            var grade = StagingWindow.Grade(BurnLeft(c, last), ReduceMotion);
+            if (grade == StageTapGrade.Early) stageNowSerial++;
+            else c.BonusPending = true;
+            ResolveStage(c, grade, true);
+            Refresh(last);
+            return true;
+        }
+
+        void ResolveStage(Call c, StageTapGrade grade, bool touched)
+        {
+            if (c.Phase == Phase.Done) return;
+            c.StageGrade = grade;
+            var mapped = StagingWindow.Skilled(grade) ? AscentGrade.Perfect : grade == StageTapGrade.Good ? AscentGrade.Good : AscentGrade.Late;
+            Resolve(c, true, mapped, touched, last);
+            LastStageGrade = grade;
+            StageSerial++;
+        }
+
+        void TrackFuel(in AscentSample s)
+        {
+            if (s.Thrusting)
+            {
+                if (!double.IsNaN(s.PropFraction)) lastThrustProp = s.PropFraction;
+                wasThrusting = true;
+                return;
+            }
+            if (!wasThrusting || lost) return;
+            wasThrusting = false;
+            // Cutoff with propellant on board (the energy cutoff) keeps the last reading; running the top stage dry is 0.
+            finalPropLeft = s.StageIndex < vehicle.Stages && !double.IsNaN(lastThrustProp) ? lastThrustProp : 0;
+        }
+
+        /// <summary>What the player did, for the skill stars (SkillStars). Safe to call at any time; the card reads it at the end.</summary>
+        public SkillFlight Skill()
+        {
+            var stages = new List<StageTapGrade>();
+            int offered = 0, byHand = 0;
+            for (int i = 0; i < calls.Count; i++)
+            {
+                var c = calls[i];
+                if (c.Phase == Phase.Idle) continue;
+                if (c.Kind != AscentCall.Staging)
+                {
+                    // The decision calls (pitch, fairing, wind, anomalies): made by hand in the green, before Auto-assist.
+                    offered++;
+                    if (c.Phase == Phase.Done && c.Touched && (c.Grade == AscentGrade.Perfect || c.Grade == AscentGrade.Good)) byHand++;
+                    continue;
+                }
+                stages.Add(c.Phase == Phase.Done ? c.StageGrade : StageTapGrade.Auto);
+            }
+            // The run can end on the cutoff step itself (the sim stops before the director sees the engine off): the top
+            // stage's last thrusting reading is then its propellant at cutoff.
+            double fuel = !double.IsNaN(finalPropLeft) ? finalPropLeft : wasThrusting ? lastThrustProp : double.NaN;
+            return new SkillFlight
+            {
+                Stages = stages.ToArray(),
+                MaxQOffered = maxQ.Offered,
+                MaxQ = maxQ.Offered ? (maxQ.Grade == MaxQGrade.None ? MaxQGrade.Ignored : maxQ.Grade) : MaxQGrade.None,
+                MaxQPeakStress = maxQ.PeakStress,
+                FinalPropLeft = fuel,
+                StagingBonusMps = stagingBonusTotal,
+                CallsOffered = offered,
+                CallsByHand = byHand,
+            };
+        }
+
+        AscentPrompt DescribeMaxQ(in AscentSample s)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var p = new AscentPrompt { Call = AscentCall.MaxQ, Soft = true, SkipLabel = "Skip" };
+            string load = vehicle.QLimPa > 1000
+                ? "Air load " + (maxQ.LiveStress * 100).ToString("0", inv) + "% of what the airframe holds."
+                : "Air load " + Kpa(s.QPa) + " kPa.";
+            const string history = " The Space Shuttle eased to about 70% through max-Q for the same reason.";
+            if (maxQ.Phase == MaxQPhase.Through)
+            {
+                double since = s.T - maxQ.ThroughT;
+                p.Eyebrow = "MAX-Q PASSED";
+                p.Quote = "Max-Q passed. Throttle back up!";
+                p.Primary = "THROTTLE UP";
+                p.Detail = load + " Back to full power now.";
+                p.Marker = maxQ.UpGood > 0 ? Math.Max(0, Math.Min(1, since / maxQ.UpGood)) : 1;
+                p.GreenStart = 0;
+                p.GreenEnd = maxQ.UpGood > 0 ? maxQ.UpPerfect / maxQ.UpGood : 0.5;
+                p.InGreen = since <= maxQ.UpPerfect;
+                p.LeftS = Math.Max(0, maxQ.UpGood - since);
+                p.Spoken = "Max-Q passed. Throttle up.";
+            }
+            else if (maxQ.Down)
+            {
+                p.Eyebrow = "MAX-Q · THROTTLED DOWN";
+                p.Quote = "Holding " + (maxQ.DownLevel * 100).ToString("0", inv) + "% through max-Q. Throttle up when it passes.";
+                p.Primary = "THROTTLE UP (TOO SOON)";
+                p.Detail = load + history;
+                p.Marker = Math.Max(0, Math.Min(1, maxQ.LiveStress));
+                p.GreenStart = 0;
+                p.GreenEnd = MaxQCall.SafeStress;
+                p.InGreen = maxQ.LiveStress <= MaxQCall.SafeStress;
+                p.Spoken = "Throttled down.";
+            }
+            else
+            {
+                p.Eyebrow = "MAX-Q · AIR LOAD RISING";
+                p.Quote = "The air load is climbing. Throttle down to ease it!";
+                p.Primary = "THROTTLE DOWN";
+                p.Detail = load + history;
+                p.Marker = Math.Max(0, Math.Min(1, maxQ.LiveStress));
+                p.GreenStart = 0;
+                p.GreenEnd = MaxQCall.SafeStress;
+                p.InGreen = maxQ.LiveStress <= MaxQCall.SafeStress;
+                p.Spoken = "Max-Q coming. Throttle down.";
+            }
+            return p;
         }
 
         void BuildCalls()
@@ -774,7 +1022,11 @@ namespace Kestrel.Core.Flight
                         ready = s.Thrusting && s.StageIndex == 0 && NudgeOpen && s.SpeedMps > 70 && s.AltM > 1500 && s.AltM < 50000;
                         break;
                     case AscentCall.Staging:
-                        ready = s.Thrusting && s.StageIndex == c.Stage && s.PropFraction > 0 && s.PropFraction <= 0.12;
+                        // Tap-to-stage: the STAGE button appears StagingWindow.OpenS of burn before the stage runs dry. A
+                        // hand-built sample without the burn time keeps the old 12 % propellant cue.
+                        ready = s.Thrusting && s.StageIndex == c.Stage && (s.BurnLeftKnown
+                            ? !double.IsNaN(s.BurnLeftS) && s.BurnLeftS <= StagingWindow.Open(ReduceMotion)
+                            : s.PropFraction > 0 && s.PropFraction <= 0.12);
                         break;
                     case AscentCall.Fairing:
                         ready = s.AltM >= FairingHeatGate.FloorFor(vehicle.JettisonAltM);
@@ -804,6 +1056,9 @@ namespace Kestrel.Core.Flight
                 if (!c.Armed || c.Phase != Phase.Idle) continue;
                 c.Phase = Phase.Open;
                 c.Age = 0;
+                // Tap-to-stage: the separation flies the impulse you built whatever the tap (Auto-assist always set it),
+                // so a missed or skipped STAGE never turns into a seeded weak separation.
+                if (c.Kind == AscentCall.Staging && schedule != null) schedule.SetSep(c.Stage + 1, 1);
                 if (++open >= AscentLayout.MaxPrompts) return;
             }
         }
@@ -850,9 +1105,7 @@ namespace Kestrel.Core.Flight
                     // is the same as no input or auto-assist. Manual steering stays on the Engineer nudge row.
                     break;
                 case AscentCall.Staging:
-                    if (accept && grade != AscentGrade.Late && schedule != null)
-                        schedule.SetSep(c.Stage + 1, 1);
-                    break;
+                    break; // Tap-to-stage: the separation impulse was set when the STAGE window opened (TryOpen).
                 case AscentCall.Fairing:
                     // Trevor 2026-11-09 (KH-3): a pressed jettison is the jettison. The press is already judged for heat
                     // here, so the sim drops the fairing at this state too (DirectedFlight.Apply), not at the release
@@ -918,6 +1171,7 @@ namespace Kestrel.Core.Flight
             double scale = 1;
             if (engineStage >= 0 && s.Thrusting && s.StageIndex == engineStage) scale *= engineScale;
             if (fuelStage >= 0 && s.Thrusting && s.StageIndex == fuelStage) scale *= fuelScale;
+            scale *= maxQ.Scale(s);
             if (scale < vehicle.ThrottleMin) scale = vehicle.ThrottleMin;
             if (scale > 1) scale = 1;
             double deg = NudgeDeg;
@@ -932,6 +1186,9 @@ namespace Kestrel.Core.Flight
                 LossKid = lossKid,
                 LossEngineer = lossEngineer,
                 JettisonFairing = fairingOrdered,
+                StageNowSerial = stageNowSerial,
+                StageBonusSerial = stageBonusSerial,
+                StageBonusMps = stageBonusMps,
             };
         }
 
@@ -972,14 +1229,30 @@ namespace Kestrel.Core.Flight
                     p.GreenEnd = AscentDecisions.TimePerfectEnd;
                     break;
                 case AscentCall.Staging:
-                    p.Eyebrow = "MISSION CONTROL · STAGING";
-                    p.Quote = "Stage " + (c.Stage + 1).ToString(inv) + " is almost empty. Separate in the window?";
-                    p.Detail = "Window " + Clock(left) + " · A short push still needs the sep impulse you built.";
-                    p.Primary = "SEPARATE IN THE WINDOW";
-                    p.Marker = Marker(c);
-                    p.GreenStart = AscentDecisions.TimePerfectStart;
-                    p.GreenEnd = AscentDecisions.TimePerfectEnd;
+                {
+                    // Tap-to-stage ring: Good, Great and Perfect zones run up to burnout; before them is too early.
+                    double burn = BurnLeft(c, s);
+                    var now = StagingWindow.Grade(burn, ReduceMotion);
+                    p.Eyebrow = "STAGE " + (c.Stage + 1).ToString(inv) + " RUNNING DRY";
+                    p.Quote = now == StageTapGrade.Early
+                        ? "Get ready to stage! Wait for the green."
+                        : "STAGE NOW! " + StagingWindow.Word(now);
+                    p.Detail = "Tap STAGE as the tank empties: Good, Great, Perfect. Too early wastes fuel; no tap stages by itself.";
+                    p.Primary = "STAGE";
+                    p.SkipLabel = "Auto";
+                    p.Soft = true;
+                    p.Zoned = true;
+                    p.Marker = StagingWindow.Marker(burn, ReduceMotion);
+                    p.GoodStart = StagingWindow.ZoneStart(StageTapGrade.Good, ReduceMotion);
+                    p.GreatStart = StagingWindow.ZoneStart(StageTapGrade.Great, ReduceMotion);
+                    p.PerfectStart = StagingWindow.ZoneStart(StageTapGrade.Perfect, ReduceMotion);
+                    p.GreenStart = p.GreatStart;
+                    p.GreenEnd = 1;
+                    p.InGreen = StagingWindow.Skilled(now);
+                    p.LeftS = burn;
+                    p.Spoken = "Stage " + (c.Stage + 1).ToString(inv) + " running dry. Get ready to tap stage.";
                     break;
+                }
                 case AscentCall.Fairing:
                     p.Eyebrow = "MISSION CONTROL · FAIRING";
                     p.Quote = "Jettison the fairing near " + (vehicle.JettisonAltM / 1000).ToString("0", inv) + " km?";

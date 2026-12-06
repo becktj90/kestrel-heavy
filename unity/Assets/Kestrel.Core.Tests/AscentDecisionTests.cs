@@ -90,11 +90,7 @@ namespace Kestrel.Core.Tests
             var score = director.Score();
             Assert.IsTrue(score.PlayerFlew);
             Assert.AreEqual(AscentMedal.Gold, score.Medal);
-            Assert.AreEqual(1, score.StarBonus);
-            Assert.AreEqual(3, AscentDecisions.ApplyStars(2, score.Medal));
-            Assert.AreEqual(3, AscentDecisions.ApplyStars(3, score.Medal));
-            Assert.AreEqual(2, AscentDecisions.ApplyStars(2, AscentMedal.Silver));
-            Assert.AreEqual(2, MissionScore.Stars(true, 0.02, 100, 100, false, false, 5, 6));
+            // Skill stars (Dec 2026): a timing medal no longer adds a star; stars come from SkillStars (SkillStarsTests).
         }
 
         [Test]
