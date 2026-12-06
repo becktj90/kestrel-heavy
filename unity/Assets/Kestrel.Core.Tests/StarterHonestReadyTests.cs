@@ -99,14 +99,16 @@ namespace Kestrel.Core.Tests
         {
             // ("m3", "kerosene-2-f4-b0", StarterVerdict.MaxQ) removed per #370: -0.00% margin is a knife-edge,
             // not a behavior pin. The invariant (not Ready, honest) is asserted in KnownReadyButFailing_Invariant below.
-            ("m3", "kerosene-3-f1-b0", StarterVerdict.Tumble),
-            ("m3", "methane-3-f0-b0", StarterVerdict.OverG),
+            // Simple designer v2 (#594) arms the flight computer (closed-loop insertion, max-Q throttle) on every
+            // non-default setting, so these rows fly differently: KH-3's tumble and over-g rows now break up at max-Q,
+            // methane-2-f1-b0 and KH-5's kerosene-2-f1-b2 now pass (the meter-vs-flight sweep in SimpleDesignerTests
+            // pins that honestly), and KH-13's landing row breaks up first (LandingCause_IsNamed_WhenTheReserveIsStripped
+            // keeps the landing cause covered).
+            ("m3", "kerosene-3-f1-b0", StarterVerdict.MaxQ),
+            ("m3", "methane-3-f0-b0", StarterVerdict.MaxQ),
             // Trevor 11-07: read "Ready… fuel to spare", flew 470 x -394 km on the device (calm air) and missed every time.
             ("m3", "kerosene-2-f0-b0", StarterVerdict.Short),
-            ("m3", "methane-2-f1-b0", StarterVerdict.Orbit),
-            ("m5", "kerosene-2-f1-b2", StarterVerdict.Short),
-            // #369: m13 methane-2-f4-b0 now reads Landing via the return-Δv formula (was a tracked gap).
-            ("m13", "methane-2-f4-b0", StarterVerdict.Landing),
+            ("m13", "methane-2-f4-b0", StarterVerdict.MaxQ),
         };
 
         /// <summary>TRACKED GAPS, not deleted rows: settings that SHOULD read their cause but cannot yet.

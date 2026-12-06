@@ -87,7 +87,16 @@ namespace Kestrel.Core.Tests
             var mission = StarterFixture.Campaign.ById("m3");
             var rocket = StarterFixture.Rocket("m3");
             var trevor = new StarterChoice(StarterEngine.Kerosene, 2, 0, 0);
-            var design = Design.FromJson(rocket.BuildDesign(trevor));
+            // Simple designer v2 (#594) arms the flight computer on every non-default setting; the device miss was
+            // flown without it, so the pinned card numbers fly the setting with the default's avionics and guidance.
+            var dj = rocket.BuildDesign(trevor);
+            var baseDj = rocket.BuildDesign();
+            foreach (var key in new[] { "avionics", "guidance" })
+            {
+                dj.Remove(key);
+                if (baseDj.Obj(key) != null) JsonMut.Set(dj, key, JsonMut.CloneObject(baseDj.Obj(key)));
+            }
+            var design = Design.FromJson(dj);
             var live = LivePadLoop.Fly(catalog, mission, design, false);
             string text = LivePadLoop.Text(live);
             Assert.IsNull(live.failure, text);

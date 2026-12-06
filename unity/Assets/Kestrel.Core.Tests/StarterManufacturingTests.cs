@@ -80,7 +80,7 @@ namespace Kestrel.Core.Tests
             var r = StarterFixture.Rocket("m1");
             r.BuildGrade = StarterBuild.Flight;
             var saved = r.ToSave();
-            Assert.AreEqual(3, (int)saved.Num("v"));
+            Assert.AreEqual(StarterRocket.SaveVersion, (int)saved.Num("v"));
             Assert.AreEqual("flight", saved.Str("build"));
             var again = StarterFixture.Rocket("m1");
             Assert.IsTrue(again.ApplySave(saved));

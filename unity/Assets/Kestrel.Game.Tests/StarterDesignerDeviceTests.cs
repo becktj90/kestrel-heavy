@@ -327,8 +327,10 @@ namespace Kestrel.Game.Tests
             var lineLabel = panel.Root.Q<Label>(UiIds.StarterReadiness);
             if (label == "kh3-breaks-up" || label == "kh13-cant-land")
             {
-                // #369 closed: kh13-cant-land (m13 methane-2-f4-b0) reads the Landing cause again.
-                string cause = label == "kh3-breaks-up" ? StarterVerdict.MaxQ : StarterVerdict.Landing;
+                // Simple designer v2 (#594) arms the flight computer on every non-default setting, so kh13-cant-land
+                // (m13 methane-2-f4-b0) now breaks up at max-Q before it can miss the landing; the Landing cause stays
+                // covered by StarterHonestReadyTests.LandingCause_IsNamed_WhenTheReserveIsStripped.
+                string cause = StarterVerdict.MaxQ;
                 Assert.AreEqual(cause, rocket.Verdict().Cause, where);
                 Assert.AreEqual(StarterReadinessCopy.Current.Badge(cause), badgeLabel.text, where + " the Honest Ready badge");
                 Assert.AreNotEqual(StarterScreen.ReadyBadge, badgeLabel.text, where);
