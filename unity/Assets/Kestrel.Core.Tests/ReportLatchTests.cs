@@ -81,6 +81,7 @@ namespace Kestrel.Core.Tests
             StringAssert.Contains("latch.Arm(flight != null ? flight.Result : null);", host);
             StringAssert.Contains("latch.TryOpen(result, failed, flight.Running, RecoveryLog.Active)", host);
             StringAssert.Contains("latch.UndoOpen()", host);
+            StringAssert.Contains("if (flight.ReportHeld) return;", host);
             StringAssert.Contains("ShowCardOrUndo()", host);
             Assert.AreEqual(2, System.Text.RegularExpressions.Regex.Matches(host, @"latch\.Arm\(").Count, "Bind and ResetFlight both arm");
         }

@@ -1116,7 +1116,8 @@ namespace Kestrel.Slice
             var score = director.Score();
             if (medal != null)
                 medal.text = FlightVerdict.InFlightMedalLine; // DECISIONS #83: no medal named until the flight passes
-            bool prompt = prompts.Length > 0;
+            // No call is open during the departure burn: the dock is the burn's counter and its skip.
+            bool prompt = prompts.Length > 0 && !flight.BurnPlaying;
             if (!prompt)
             {
                 shown = default;
@@ -1187,8 +1188,24 @@ namespace Kestrel.Slice
                 // the tap-to-cancel is always there while one is running.
                 bool show = !prompt && flight.Running && !flight.Lost && target != StageSkipTarget.None
                     && (skipping || (!flight.Held && Kestrel.Kit.CinematicEvents.PresentationScale == 1));
+                // The departure burn plays after the flight stops Running; its skip is the same button.
+                bool burn = flight.BurnPlaying;
+                show = show || burn;
                 stageSkip.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-                if (show)
+                // Nothing left to auto-assist during the departure burn: the row is the skip.
+                if (assist != null)
+                {
+                    if (burn) assist.style.display = DisplayStyle.None;
+                    else assist.style.display = StyleKeyword.Null;
+                }
+                if (burn)
+                {
+                    // The live Δv and orbit take the medal line's two-line row; the flight's own calls are over.
+                    if (medal != null) medal.text = flight.Departure.Counter + "\n" + flight.Departure.Reach;
+                    stageSkip.text = DepartureBurnShow.SkipLabel;
+                    stageSkip.tooltip = "Skip to the end of the burn and the results. The burn is already worked out.";
+                }
+                else if (show)
                 {
                     stageSkip.text = skipping ? "Skipping…" : "Skip to next stage";
                     stageSkip.tooltip = skipping
@@ -1199,7 +1216,7 @@ namespace Kestrel.Slice
             if (promptRow != null) promptRow.style.display = prompt ? DisplayStyle.Flex : DisplayStyle.None;
             if (assistRow != null) assistRow.style.display = prompt ? DisplayStyle.None : DisplayStyle.Flex;
             bool showAlternate = prompt && prompts[0].ShowAlternate;
-            bool showNudgeRow = director.Engineer || showAlternate;
+            bool showNudgeRow = (director.Engineer && !flight.BurnPlaying) || showAlternate;
             if (nudgeRow != null) nudgeRow.style.display = showNudgeRow ? DisplayStyle.Flex : DisplayStyle.None;
             if (nudgeDown != null) nudgeDown.style.display = director.Engineer ? DisplayStyle.Flex : DisplayStyle.None;
             if (nudgeUp != null) nudgeUp.style.display = director.Engineer ? DisplayStyle.Flex : DisplayStyle.None;

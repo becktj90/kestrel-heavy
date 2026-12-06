@@ -2077,7 +2077,7 @@ namespace Kestrel.Slice
             if (sky != null && flight != null)
             {
                 // The sky is graded for where the camera is: the booster's altitude while it is followed down, else the ascent's.
-                double viewAlt = recovery != null ? recovery.ViewAltitude : double.NaN;
+                double viewAlt = recovery != null && !flight.BurnPlaying ? recovery.ViewAltitude : double.NaN;
                 sky.SetAltitude(double.IsNaN(viewAlt) ? flight.Altitude : viewAlt);
             }
             if (explodedView != null && hangarCam != null && hangarCam.enabled)
@@ -2156,13 +2156,13 @@ namespace Kestrel.Slice
                 if (reached != StageSkipTarget.None) flight.HaltSkip(reached);
             }
             recovery?.Present(Time.unscaledDeltaTime);
-            if (recovery != null && ground != null)
+            if (recovery != null && ground != null && !flight.BurnPlaying)
                 recovery.Aim(cam, ground.position.y, ascentHud != null ? ascentHud.TopCover() : 0f, ascentHud != null ? ascentHud.BottomCover() : 0f);
             failureShow?.Present(hangarCam != null && hangarCam.ReduceMotion);
             ShowFlightPicture();
             RefreshWebcast(flight.SimTime, true);
             // Booster follow: the HUD reads the stage the camera is on (polled, like recovery.Aim above).
-            bool onBooster = recovery != null && recovery.SteerCamera;
+            bool onBooster = recovery != null && recovery.SteerCamera && !flight.BurnPlaying;
             flight.CameraOnBooster = onBooster; // PR5: coast warp holds ×1 while the camera follows the booster
             // Narrator Voice (#436): a non-interruptible line holds ×1; the picker sees the warp's lead.
             var voice = flight.GetComponent<Kestrel.Game.Audio.NarrationPlayer>();
@@ -2196,7 +2196,7 @@ namespace Kestrel.Slice
                 // #431 climax: MECO reveals BACK TO DESIGN, but during the time-warped coast the report is on its way
                 // and any tap skips the coast; the exit sat over the climax frame (climax-apogee.png). It comes back
                 // when the coast ends.
-                bool coasting = flight != null && flight.Coasting;
+                bool coasting = flight != null && (flight.Coasting || flight.BurnPlaying);
                 if (ascent && !coasting) again.style.visibility = StyleKeyword.Null;
                 else again.style.visibility = Visibility.Hidden;
                 // Out of the flow too while coasting, and the MECO line with it (the Apogee! / Orbit! banner is the
@@ -2390,6 +2390,13 @@ namespace Kestrel.Slice
             {
                 hVerdict.text = juice.Moment.Title;
                 if (hPulse != null) hPulse.text = juice.Moment.Detail;
+            }
+            // The transfer / departure burn owns the banner: the burn's name, then the cutoff call. AscentHud shows the
+            // live counter in its dock; h-pulse carries it where the stages card does not hide it.
+            if (flying && flight != null && flight.BurnPlaying)
+            {
+                hVerdict.text = flight.Departure.Title;
+                if (hPulse != null) hPulse.text = flight.Departure.Detail;
             }
             if (!flying && handoff != null && !handoff.Ascending)
             {

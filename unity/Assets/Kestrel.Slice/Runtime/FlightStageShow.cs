@@ -341,6 +341,8 @@ namespace Kestrel.Slice
             ApplyStaging(flight.Sim.Events, playT, flight.Altitude, flight.Speed, flight.DynPressure, flight.ThrustFraction);
             ApplyBells(playT);
             var read = staging.Plume(playT, flight.ThrustFraction);
+            // The departure burn relights the stage that shut down at cutoff.
+            if (flight.BurnPlaying) { read.Scale = flight.ThrustFraction; read.Heat = 0; read.Flash = 0; }
             ApplyPlume(read);
             Offer();
             ApplyCallout(playT);
