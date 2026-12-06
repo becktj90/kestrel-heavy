@@ -56,6 +56,8 @@ namespace Kestrel.Core.Flight
         public ulong Seed;
         public FailureEvent Failure;
         public AscentMedal TimingMedal;
+        /// <summary>Skill stars: what the player did in the flight (AscentDirector.Skill). Null flies the hands-off rules (1 star on a pass).</summary>
+        public SkillFlight Skill;
         public bool RedundantAvionics;
         /// <summary>The flown design has no fins (design.fins false). False when unknown, so a "finless" line never plays by accident.</summary>
         public bool Finless;
@@ -161,6 +163,8 @@ namespace Kestrel.Core.Flight
         public double Score;
         public readonly List<string> Medals = new List<string>();
         public string StarsLine = "No stars this flight.";
+        /// <summary>Skill stars: each check that applied, hit or missed, in plain words (SkillStars). Empty on a test flight.</summary>
+        public SkillCheck[] StarChecks = System.Array.Empty<SkillCheck>();
         public string MedalsLine = "No medal this flight.";
         public string KcLine = "";
         /// <summary>Pass card hero money, "+2.0M Kc" (KcFormat.Signed of DeltaKc). Empty on a fail or before Kc settles.</summary>
@@ -365,21 +369,21 @@ namespace Kestrel.Core.Flight
                 debrief.MissAdvice = miss.Advice;
             }
             debrief.GapLine = GapLineOf(ev, miss, facts, passed);
-            bool perfectLanding = MissionScore.IsPerfect(facts.LandingGrade);
             double costKc = facts.CostKc;
             if (costKc == 0 && facts.CostMinor > 0) costKc = facts.CostMinor / (double)minorPerKc;
-            int stars = test ? 0 : MissionScore.Stars(passed, facts.Margin, costKc, facts.BudgetKc, facts.LandingRequired, perfectLanding, facts.PeakG, facts.GLimit);
-            if (passed && !test) stars = AscentDecisions.ApplyStars(stars, facts.TimingMedal);
+            // Skill stars (Dec 2026): one for the mission, the rest for the player's skill (SkillStars is the one source).
+            var skill = SkillStars.Evaluate(SkillStars.Inputs(facts, passed, test));
+            int stars = test || !passed ? 0 : skill.Stars;
             double score = MissionScore.Points(passed, facts.Margin, costKc, facts.BudgetKc, facts.LandingGrade, facts.PlayerFlownBurn);
             debrief.Stars = stars;
             debrief.Score = score;
+            debrief.StarChecks = test ? System.Array.Empty<SkillCheck>() : skill.Checks;
             // Trevor 11-07: "No stars this flight." next to "Gold for timing." read as a contradiction. Stars come from the
             // mission goal; a medal is for how the calls were timed (or the landing), and a missed goal can still earn one.
+            // The star paragraph says in plain words why each star was earned or missed (SkillStars.Compose).
             debrief.StarsLine = stars <= 0
                 ? (passed ? "No stars this flight." : MissedStarsLine)
-                : stars == 1
-                    ? "1 star."
-                    : stars.ToString(CultureInfo.InvariantCulture) + " stars.";
+                : skill.Line;
             if (!test) CollectMedals(facts, debrief);
             debrief.MedalsLine = MedalSentence(debrief.Medals, passed);
 

@@ -82,6 +82,14 @@ namespace Kestrel.Slice
 
         public static void NewFlight() { said = 0; carry = null; }
 
+        /// <summary>A repeatable flight cue (a STAGE or max-Q prompt and its grade). Unlike <see cref="Say"/> it is not
+        /// once per flight: the caller (SkillCues) speaks each prompt change once.</summary>
+        public static void Cue(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            HangarNative.Announce(text);
+        }
+
         public static bool Said(Moment m) => (said & (1 << (int)m)) != 0;
 
         public static void Say(Moment m, string text)

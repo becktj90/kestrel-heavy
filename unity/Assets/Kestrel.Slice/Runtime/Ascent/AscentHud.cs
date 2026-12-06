@@ -38,6 +38,10 @@ namespace Kestrel.Slice
         Button[] healthButtons;
         int healthOpen = -1;
         VisualElement marker, green, bar;
+        /// <summary>Tap-to-stage ring zones on the timer bar (Good, Great, Perfect).</summary>
+        VisualElement goodZone, greatZone, perfectZone;
+        /// <summary>Haptics and VoiceOver for the STAGE and max-Q prompts.</summary>
+        readonly SkillCues cues = new SkillCues();
         TrajectoryRailView plot;
         readonly TrajectoryWatch trajectory = new TrajectoryWatch();
         int fedEvents;
@@ -1119,7 +1123,10 @@ namespace Kestrel.Slice
             if (medal != null)
                 medal.text = FlightVerdict.InFlightMedalLine; // DECISIONS #83: no medal named until the flight passes
             // No call is open during the departure burn: the dock is the burn's counter and its skip.
-            bool prompt = prompts.Length > 0 && !flight.BurnPlaying;
+            // A soft prompt (STAGE, max-Q) gives way to a running skip: the skip flies through it and it resolves itself
+            // (auto-stage at burnout, the design's own throttle), and the tap-to-cancel stays on screen.
+            bool prompt = prompts.Length > 0 && !flight.BurnPlaying && !(flight.Skipping && prompts[0].Soft);
+            cues.Tick(director, prompt ? prompts[0] : (AscentPrompt?)null);
             if (!prompt)
             {
                 shown = default;
@@ -1156,6 +1163,8 @@ namespace Kestrel.Slice
                     primary.tooltip = p.Quote + " " + p.Primary;
                     primary.style.backgroundColor = p.Call == AscentCall.EngineOut || p.Call == AscentCall.FuelBalance
                         ? new Color(0.94f, 0.63f, 0.08f)
+                        : p.Call == AscentCall.Staging && p.InGreen ? new Color(0.25f, 0.9f, 0.5f)
+                        : p.Call == AscentCall.MaxQ ? new Color(1f, 0.72f, 0.2f)
                         : new Color(0.23f, 0.83f, 0.96f);
                 }
                 if (alternate != null)
@@ -1164,13 +1173,29 @@ namespace Kestrel.Slice
                     alternate.text = p.Alternate ?? "";
                     alternate.tooltip = p.Alternate ?? "";
                 }
-                if (skip != null) skip.style.display = DisplayStyle.Flex;
+                if (skip != null)
+                {
+                    skip.style.display = DisplayStyle.Flex;
+                    skip.text = string.IsNullOrEmpty(p.SkipLabel) ? "Skip" : p.SkipLabel;
+                    skip.tooltip = p.Call == AscentCall.Staging
+                        ? "Auto. The stage separates by itself when the tank runs dry. No bonus, not a fail."
+                        : p.Call == AscentCall.MaxQ
+                            ? "Skip. The rocket keeps its own throttle through max-Q. No bonus, not a fail."
+                            : "Skip. The autopilot takes the planned action. This is not a fail.";
+                }
                 if (green != null)
                 {
+                    green.style.display = p.Zoned ? DisplayStyle.None : DisplayStyle.Flex;
                     green.style.left = Length.Percent((float)(p.GreenStart * 100));
                     green.style.width = Length.Percent(Mathf.Max(4f, (float)(p.GreenEnd - p.GreenStart) * 100f));
                 }
-                if (marker != null) marker.style.left = Length.Percent(Mathf.Clamp01((float)p.Marker) * 100f);
+                PlaceZone(goodZone, p.GoodStart, p.GreatStart, p.Zoned);
+                PlaceZone(greatZone, p.GreatStart, p.PerfectStart, p.Zoned);
+                PlaceZone(perfectZone, p.PerfectStart, 1, p.Zoned);
+                // Reduce Motion: the marker steps in tenths instead of sliding (the zones are already longer, StagingWindow).
+                float mark = Mathf.Clamp01((float)p.Marker);
+                if (director.ReduceMotion) mark = Mathf.Floor(mark * 10f) / 10f;
+                if (marker != null) marker.style.left = Length.Percent(mark * 100f);
             }
             if (assist != null)
             {
@@ -2152,7 +2177,13 @@ namespace Kestrel.Slice
             marker.style.bottom = -2;
             marker.style.width = 3;
             marker.style.backgroundColor = Color.white;
+            goodZone = Zone("ascent-zone-good", new Color(0.85f, 0.78f, 0.25f));
+            greatZone = Zone("ascent-zone-great", new Color(0.2f, 0.85f, 0.55f));
+            perfectZone = Zone("ascent-zone-perfect", new Color(0.55f, 1f, 0.75f));
             bar.Add(green);
+            bar.Add(goodZone);
+            bar.Add(greatZone);
+            bar.Add(perfectZone);
             bar.Add(marker);
             primary = Action(UiIds.FlightPrimary, () => Press(true));
             primary.style.backgroundColor = new Color(0.23f, 0.83f, 0.96f);
@@ -2217,6 +2248,27 @@ namespace Kestrel.Slice
             actions.Add(promptRow);
             actions.Add(assistRow);
             actions.Add(nudgeRow);
+        }
+
+        /// <summary>One tap-to-stage zone on the timer bar (hidden until a STAGE prompt opens).</summary>
+        static VisualElement Zone(string name, Color color)
+        {
+            var z = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            z.style.position = Position.Absolute;
+            z.style.top = 0;
+            z.style.bottom = 0;
+            z.style.backgroundColor = color;
+            z.style.display = DisplayStyle.None;
+            return z;
+        }
+
+        static void PlaceZone(VisualElement z, double start, double end, bool on)
+        {
+            if (z == null) return;
+            z.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) return;
+            z.style.left = Length.Percent((float)(start * 100));
+            z.style.width = Length.Percent(Mathf.Max(2f, (float)(end - start) * 100f));
         }
 
         /// <summary>No default label margin or padding: the strip is 36 pt for two lines.</summary>
