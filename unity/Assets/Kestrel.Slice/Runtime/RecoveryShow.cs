@@ -204,6 +204,9 @@ namespace Kestrel.Slice
             if (!armed || flight == null || flight.Sim == null || staging == null)
             {
                 SteerCamera = false;
+                // A banner left on from the last live frame would stay up for the rest of the flight (TOUCHDOWN over orbit).
+                if (callout != null && callout.style.display != DisplayStyle.None) callout.style.display = DisplayStyle.None;
+                if (numbers != null && numbers.style.display != DisplayStyle.None) numbers.style.display = DisplayStyle.None;
                 return;
             }
             if (!started)
@@ -296,7 +299,9 @@ namespace Kestrel.Slice
             float h = 26f;
             float alt = (float)Math.Max(0, landing.Sample().Alt);
             var offset = ChaseCamera.DesiredOffset(Vector3.up, h, alt);
-            var pos = PadGround.ClampAboveGround(target + offset, groundY);
+            // The deck's top face is a floor too: at touchdown the camera used to sink below it (ground plane only).
+            float floorY = RecoveryCameraFloor.Surface(groundY, DeckTopY());
+            var pos = PadGround.ClampAboveGround(target + offset, floorY);
             var rot = ChaseCamera.Aim(pos, target + Vector3.up * (h * 0.25f), cam.fieldOfView, alt, pos.y - groundY);
             if (topCover > 0f || bottomCover > 0f)
             {
@@ -304,13 +309,18 @@ namespace Kestrel.Slice
                 if (n > 0)
                 {
                     float yMax = 1f - Mathf.Clamp01(topCover) - HudMargin, yMin = Mathf.Clamp01(bottomCover) + HudMargin;
-                    pos = ChaseCamera.FitBandAbove(ref rot, pos, framePts, n, cam.fieldOfView, cam.aspect, yMin, yMax, groundY + 1f);
-                    pos.y = Mathf.Max(pos.y, groundY + 1f);
+                    float minY = RecoveryCameraFloor.MinCameraY(groundY, DeckTopY());
+                    pos = ChaseCamera.FitBandAbove(ref rot, pos, framePts, n, cam.fieldOfView, cam.aspect, yMin, yMax, minY);
+                    pos.y = Mathf.Max(pos.y, minY);
                 }
             }
             cam.transform.position = pos;
             cam.transform.rotation = rot;
         }
+
+        /// <summary>World y of the live deck's top face, or NaN when no deck is up.</summary>
+        float DeckTopY()
+            => deck != null && deck.gameObject.activeInHierarchy ? deck.position.y + Mathf.Abs(deck.lossyScale.y) * 0.5f : float.NaN;
 
         readonly System.Collections.Generic.List<Renderer> boosterRenderers = new System.Collections.Generic.List<Renderer>();
         readonly Vector3[] framePts = new Vector3[16];

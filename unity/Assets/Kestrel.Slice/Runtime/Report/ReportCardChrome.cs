@@ -523,7 +523,7 @@ namespace Kestrel.Slice
             => name == "failure-cause" || name == UiIds.TestCardTitle || name == "report-stars" || name == UiIds.ReportHero || name == UiIds.ReportKcHeadline;
 
         /// <summary>Pass card roles: Next mission is the one green primary, every other exit is secondary.</summary>
-        public static string PassRole(string name) => name == UiIds.ReportNext ? "primary" : "home";
+        public static string PassRole(string name) => name == UiIds.ReportNext || name == NextMission.FinaleHomeId ? "primary" : "home";
 
         public static string Role(string name)
         {
@@ -535,6 +535,7 @@ namespace Kestrel.Slice
                 case UiIds.ReportDesigner: return "designer";
                 case "report-missions": return "missions";
                 case "report-home": return "home";
+                case NextMission.FinaleHomeId: return "home";
                 case UiIds.TestRetry: return "fix";
                 default: return "home";
             }

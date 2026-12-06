@@ -13,6 +13,14 @@ namespace Kestrel.Slice
 
         public static void AddRoutes(VisualElement parent, ReportActions actions, float tap, bool passed = false)
         {
+            if (IsFinale(passed))
+            {
+                // Campaign complete: one primary (Home), and the two ways to keep flying as quiet secondaries.
+                parent.Add(Exit(FinaleHomeId, ReportRoutes.HomeLabel, ReportRoutes.FinaleHomeTip, actions != null ? actions.Home : null, tap, "home"));
+                parent.Add(Exit("report-retry", ReportRoutes.AgainLabel, ReportRoutes.AgainTip, actions != null ? actions.Again : null, tap, "retry"));
+                parent.Add(Exit(DesignerId, ReportRoutes.DesignerLabel, ReportRoutes.DesignerTip, actions != null ? actions.Designer : null, tap, "designer"));
+                return;
+            }
             // Playthrough 2026-11-11: a miss with the next mission still locked lands on the list, so the label says so.
             bool toList = NextLandsOnList(passed);
             parent.Add(Exit("report-next", toList ? ReportRoutes.NextLockedLabel : ReportRoutes.NextLabel,
@@ -27,6 +35,18 @@ namespace Kestrel.Slice
             row.Add(Half(Exit("report-missions", ReportRoutes.MissionsLabel, ReportRoutes.MissionsTip, actions != null ? actions.Missions : null, tap, "missions")));
             row.Add(Half(Exit("report-home", ReportRoutes.HomeLabel, ReportRoutes.HomeTip, actions != null ? actions.Home : null, tap, "home")));
             parent.Add(row);
+        }
+
+        /// <summary>UiIds-style name of the finale card's one primary exit (Home).</summary>
+        public const string FinaleHomeId = "report-finale-home";
+
+        /// <summary>The live session's answer to <see cref="ReportRoutes.IsFinale"/>. No session: false.</summary>
+        public static bool IsFinale(bool passed)
+        {
+            var ctx = GameSession.Current;
+            if (ctx == null || !passed) return false;
+            try { return ReportRoutes.IsFinale(Kestrel.Game.Shell.ScreenStub.LoadCampaign(), ctx, passed); }
+            catch (Exception) { return false; }
         }
 
         /// <summary>The live session's answer to <see cref="ReportRoutes.NextLandsOnList"/>. No session: false.</summary>
