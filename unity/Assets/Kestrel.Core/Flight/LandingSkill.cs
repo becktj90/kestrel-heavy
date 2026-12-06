@@ -2,10 +2,9 @@
 // planned Haven landing, read from the verdict RecoveryScore already judged. It never changes the
 // grade, the medal, the cause or the mission score: those stay RecoveryScore's and data/landing.json's.
 //
-// Why it is a skill: the autopilot flies to the deck's charted centre and ignores the swell
-// (LandingBurnTests.SwellDeck_MovesTheTouchdownMiss_ButKeepsTheGrade), so a hands-off burn lands soft
-// but up to the swell amplitude off the moving deck. Steering with the swell (LandingCoach says which
-// way) is what turns a safe landing into a bullseye.
+// Why it is a skill: the autopilot lands soft and upright but does not correct the surface wind
+// (RecoverySim.WindDriftM), so a hands-off burn is a GOOD LANDING about that far off the deck's centre.
+// Steering the drift out with TILT (LandingCoach says which way) is what turns it into a bullseye.
 using System;
 using System.Globalization;
 using System.Text;
@@ -33,7 +32,7 @@ namespace Kestrel.Core.Flight
         public const double BullseyeM = 2.0;
         /// <summary>Accuracy points reach zero at half the deck radius: still a landing, but no aim.</summary>
         public static double AccuracyZeroM => RecoverySim.DeckRadiusM / 2;
-        /// <summary>At or below this sink the touchdown is a feather (full softness). The autopilot tracks 0.8 m/s.</summary>
+        /// <summary>At or below this sink the touchdown is a feather (full softness). The autopilot tracks 1.0 m/s.</summary>
         public const double FeatherMps = 1.0;
         /// <summary>At or below this lean the stage is plumb (full upright points).</summary>
         public const double PlumbDeg = 1.0;
@@ -54,8 +53,9 @@ namespace Kestrel.Core.Flight
         public const double MinFlownShare = 0.30;
         /// <summary>...and at least this many seconds of it, so a burn of a few seconds is not won by one tap.</summary>
         public const double MinFlownSec = 2.0;
-        /// <summary>...and a touchdown score of at least this (out of 100): GOOD LANDING is 60, GREAT 85.</summary>
-        public const int MinBonusPoints = 70;
+        /// <summary>...and a touchdown score of at least this (out of 100): GOOD LANDING is 60, GREAT 85. Above what a
+        /// hands-off landing scores (60 to 75), so the bonus is for steering that made the landing better.</summary>
+        public const int MinBonusPoints = 80;
 
         public static LandingSkillResult Score(RecoveryVerdict v, in RecoveryCraft craft)
         {
