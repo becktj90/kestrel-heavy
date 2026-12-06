@@ -91,7 +91,8 @@ namespace Kestrel.Core.Tests
                 var design = Design.FromJson(StarterFixture.Rocket(mission.Id).BuildDesign());
                 bool set = design.guidance != null && design.guidance.maxQThrottleSet && design.guidance.maxQThrottle < 100;
                 var run = Fly(StarterFixture.Catalog, mission, design, true);
-                Assert.IsFalse(run.CallSeen, mission.Id);
+                // A max-Q law flies itself: no prompt. Without one the soft THROTTLE DOWN prompt (MaxQCall) is the player's.
+                if (set) Assert.IsFalse(run.CallSeen, mission.Id);
                 Assert.IsTrue(NarrationFacts.From(design, null).TryGet("throttle.maxq", out var fv) && fv is bool, mission.Id);
                 if (design.guidance == null || !design.guidance.maxQThrottleSet) Assert.AreEqual(false, fv, mission.Id + ": no setting, no throttle.maxq");
                 if (!set)

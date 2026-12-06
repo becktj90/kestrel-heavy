@@ -73,9 +73,11 @@ namespace Kestrel.Core.Flight
         }
 
         /// <summary>
-        /// One star for a pass. Two when the margin is 2–10% and the cost is inside the budget.
-        /// Three when those hold and, if a landing is required, the catch is perfect; otherwise peak g is at most 80% of the limit.
+        /// Pre-Dec-2026 design-margin stars (margin 2–10% and under budget for two; a perfect catch or low peak g for three).
+        /// Nothing in the game reads this any more: the result card, the batch and the designer meter use
+        /// <see cref="SkillStars"/>, the one source of the star rules. Kept one release so in-flight branches still compile.
         /// </summary>
+        [Obsolete("Stars come from SkillStars (skill-based). Use SkillStars.Evaluate or SkillStars.DesignCeiling.")]
         public static int Stars(bool pass, double margin, double cost, double budget, bool landingRequired, bool perfectLanding, double peakG, double gLimit)
         {
             if (!pass) return 0;

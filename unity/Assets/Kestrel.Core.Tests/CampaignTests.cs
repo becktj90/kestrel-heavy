@@ -40,16 +40,9 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
-        public void Stars_FollowMarginBudgetAndLanding()
+        public void Targets_FollowTheAltitudeAndInclinationBands()
         {
-            Assert.AreEqual(0, MissionScore.Stars(false, 0.05, 0, 100, false, true, 1, 6));
-            Assert.AreEqual(1, MissionScore.Stars(true, 0.019, 0, 100, false, false, 1, 6));
-            Assert.AreEqual(1, MissionScore.Stars(true, 0.11, 0, 100, false, false, 1, 6));
-            Assert.AreEqual(1, MissionScore.Stars(true, 0.05, 101, 100, false, false, 1, 6));
-            Assert.AreEqual(2, MissionScore.Stars(true, 0.02, 100, 100, false, false, 5, 6));
-            Assert.AreEqual(3, MissionScore.Stars(true, 0.05, 50, 100, false, false, 4, 6));
-            Assert.AreEqual(2, MissionScore.Stars(true, 0.10, 0, 100, true, false, 1, 6));
-            Assert.AreEqual(3, MissionScore.Stars(true, 0.10, 0, 100, true, true, 9, 6));
+            // Stars moved to SkillStars (skill-based, Dec 2026); SkillStarsTests covers them.
             Assert.IsTrue(MissionScore.AltitudeWithin(10500, 10000));
             Assert.IsFalse(MissionScore.AltitudeWithin(9400, 10000));
             Assert.IsTrue(MissionScore.InclinationWithin(52.1, 51.6));

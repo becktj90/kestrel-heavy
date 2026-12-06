@@ -28,8 +28,8 @@ namespace Kestrel.Core.Tests
                 for (double t = 20; t < 100; t += 0.05)
                 {
                     d.Advance(At(t, Q(t, 0.95 * Lim)), 0.05);
-                    Assert.IsFalse(d.IsOpen(AscentCall.MaxQ));
-                    Assert.IsFalse(d.Choose(AscentCall.MaxQ, true));
+                    // Skill flight (MaxQCall): a design without a max-Q law may show the soft THROTTLE DOWN prompt, but
+                    // hands-off nothing is decided for the player and the throttle never dips.
                     Assert.AreEqual(1, d.Command.ThrottleScale, 1e-12);
                 }
                 Assert.IsFalse(d.IsDone(AscentCall.MaxQ), "nothing to grade, nothing lost");
