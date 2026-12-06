@@ -325,7 +325,9 @@ namespace Kestrel.Slice
         {
             if (chrome == null || chrome.Paused || flight == null) return;
             if (ui != null && ui.Q(ReportView.RootName) != null) return;
-            // Same gate as the Escape key: a live ascent that is not in the climax coast.
+            // Same gate as the Escape key: a live ascent that is not in the climax coast. The pause menu lives inside
+            // the flight HUD; with the HUD hidden a hold would freeze the flight behind an empty screen (Trevor
+            // 2026-12-05, TF 2.1.0 (65)), so SetFlightPaused refuses it and the flight keeps flying.
             if (flight.Running && flight.Result == null && !flight.Coasting) { SetFlightPaused(true); return; }
             // The ascent is over but the player's landing burn is still open: hold only the booster (the driver must not Hold here).
             // The hold also stops both report watchdogs, so the HUD and its Resume button stay up.
@@ -1706,6 +1708,8 @@ namespace Kestrel.Slice
             RecoveryLog.Clear();
             reportWatchdog.Reset();
             ReportWatchdog.BlockRecoveryPresent = false;
+            reportSeenThisFlight = false;
+            uiWatchdog.Reset();
             if (juice != null) juice.Reset();
             if (cam != null) cam.fieldOfView = FlightJuice.BaseFov;
             ascentHud?.Close();
@@ -1727,15 +1731,112 @@ namespace Kestrel.Slice
             // During the climax coast the wall clock must keep moving (FlightDriver.StepCoast). Holding the
             // driver here used to freeze Orbit!/Apogee! with no report (Trevor KH-3). Pause UI may still open
             // for Exit / Home; the coast and its handoff to the report continue underneath.
+            // The pause menu is a child of the flight HUD. Pausing with the HUD hidden held the clock behind an
+            // invisible menu: the stage hung in space with its plume running and no way out (TF 2.1.0 (65)).
+            if (on && !Kestrel.Core.Flight.FlightUiWatchdog.MayHoldForPause(HudDisplayed()))
+            {
+                Debug.LogWarning("[Kestrel] pause refused: the flight HUD (and so the pause menu) is not on screen");
+                return;
+            }
             bool hold = on && !(flight != null && flight.Coasting);
-            if (flight != null) flight.Hold(hold);
-            recovery?.Hold(hold);
-            var audio = flight != null ? flight.GetComponent<Kestrel.Game.Audio.AudioDirector>() : null;
-            if (audio != null) audio.Hold(hold);
-            var voice = flight != null ? flight.GetComponent<Kestrel.Game.Audio.NarrationPlayer>() : null;
-            if (voice != null) voice.Hold(hold);
-            Kestrel.Game.Audio.MusicPlayer.Instance?.SetPaused(on);
+            // The menu first: it is the way back out of a hold, so nothing below may skip it.
             chrome?.Show(on);
+            if (flight != null) flight.Hold(hold);
+            void Quiet(System.Action a) { try { a(); } catch (System.Exception e) { Debug.LogException(e); } }
+            Quiet(() => recovery?.Hold(hold));
+            Quiet(() =>
+            {
+                var audio = flight != null ? flight.GetComponent<Kestrel.Game.Audio.AudioDirector>() : null;
+                if (audio != null) audio.Hold(hold);
+            });
+            Quiet(() =>
+            {
+                var voice = flight != null ? flight.GetComponent<Kestrel.Game.Audio.NarrationPlayer>() : null;
+                if (voice != null) voice.Hold(hold);
+            });
+            Quiet(() => Kestrel.Game.Audio.MusicPlayer.Instance?.SetPaused(on));
+        }
+
+        /// <summary>The flight HUD is really on screen: in a panel, and neither it nor a parent is hidden.</summary>
+        bool HudDisplayed() => Displayed(hud);
+
+        /// <summary>In a panel, and neither it nor any parent carries "hidden", display:none or visibility:hidden.</summary>
+        static bool Displayed(VisualElement el)
+        {
+            if (el == null || el.panel == null) return false;
+            for (var e = el; e != null; e = e.parent)
+            {
+                if (e.ClassListContains("hidden")) return false;
+                if (e.style.display.keyword == StyleKeyword.Undefined && e.style.display.value == DisplayStyle.None) return false;
+                if (e.resolvedStyle.display == DisplayStyle.None) return false;
+                if (e.resolvedStyle.visibility == Visibility.Hidden) return false;
+            }
+            return true;
+        }
+
+        // ---- Flight UI watchdog (Trevor 2026-12-05: "It's stuck here") ----
+        readonly Kestrel.Core.Flight.FlightUiWatchdog uiWatchdog = new Kestrel.Core.Flight.FlightUiWatchdog();
+        /// <summary>A result card was on screen for the current flight (reset when a flight starts or is cleared).</summary>
+        bool reportSeenThisFlight;
+        /// <summary>Rescues fired this session; PlayMode tests assert the normal flow never needs one.</summary>
+        public int FlightUiRescues => uiWatchdog.Fired;
+        /// <summary>The last rescue, for tests.</summary>
+        public Kestrel.Core.Flight.FlightUiRescue LastFlightUiRescue => uiWatchdog.Last;
+
+        Kestrel.Core.Flight.FlightUiState ReadFlightUi()
+        {
+            var report = ui != null ? ui.Q(ReportView.RootName) : null;
+            if (report != null) reportSeenThisFlight = true;
+            bool owns = flight != null && flight.enabled
+                && (flight.Running || flight.Result != null || (flight.Sim != null && flight.Sim.Done));
+            var shell = Kestrel.Game.Shell.AppShell.Instance;
+            var flow = shell != null ? shell.Flow : null;
+            return new Kestrel.Core.Flight.FlightUiState
+            {
+                FlightOwnsScreen = owns,
+                AscentRunning = flight != null && flight.Running && flight.Result == null,
+                ReportWasShown = reportSeenThisFlight,
+                HudShown = HudDisplayed(),
+                ReportShown = report != null && Displayed(report),
+                DesignerShown = Displayed(designPanel) || (starter != null && starter.Visible),
+                OtherScreenShown = flow != null && (flow.Busy || flow.Overlay != Kestrel.Core.Flight.SessionScreens.None),
+            };
+        }
+
+        /// <summary>
+        /// Last line of defence: a flight owns the screen but neither the HUD, a card, the designer nor another
+        /// screen has been displayed for FlightUiWatchdog.StuckAfterSeconds. Bring the HUD back, open the card,
+        /// or land in the designer. Runs before the pause early-return so a hold behind a hidden menu is caught.
+        /// </summary>
+        void TickFlightUiWatchdog()
+        {
+            Kestrel.Core.Flight.FlightUiState state;
+            try { state = ReadFlightUi(); }
+            catch (System.Exception e) { Debug.LogException(e); return; }
+            var rescue = uiWatchdog.Tick(state, Time.unscaledTime);
+            if (rescue == Kestrel.Core.Flight.FlightUiRescue.None) return;
+            Debug.LogWarning("[Kestrel] flight UI watchdog: nothing on screen for "
+                + Kestrel.Core.Flight.FlightUiWatchdog.StuckAfterSeconds + " s (running=" + state.AscentRunning
+                + ", paused=" + (chrome != null && chrome.Paused) + ", reportShown=" + state.ReportWasShown + "): " + rescue);
+            void Step(System.Action a) { try { a(); } catch (System.Exception e) { Debug.LogException(e); } }
+            switch (rescue)
+            {
+                case Kestrel.Core.Flight.FlightUiRescue.RestoreHud:
+                    Step(() => ReportCardChrome.RestoreFlight(ui));
+                    Step(() => { if (hud != null) { hud.RemoveFromClassList("hidden"); hud.style.display = StyleKeyword.Null; hud.style.visibility = StyleKeyword.Null; } });
+                    Step(() => { if (designPanel != null) designPanel.AddToClassList("hidden"); });
+                    break;
+                case Kestrel.Core.Flight.FlightUiRescue.OpenReport:
+                    Step(() =>
+                    {
+                        var host = rocketGO != null ? rocketGO.GetComponent<Kestrel.Game.Failure.FailureHost>() : null;
+                        if (host != null) host.RequestCard();
+                    });
+                    break;
+                default:
+                    ForceDesigner("flight UI watchdog: no HUD, card or designer on screen");
+                    break;
+            }
         }
 
         /// <summary>NAV-08: web Escape and the hardware back key open the pause menu in flight (and resume when it is already open).</summary>
@@ -1761,6 +1862,8 @@ namespace Kestrel.Slice
             // and the retry never left the pad. Dismiss it, and put the HUD back.
             ReportCardChrome.Dismiss(ui);
             ReportCardChrome.RestoreFlight(ui);
+            reportSeenThisFlight = false;
+            uiWatchdog.Reset();
             // NAV-08: Escape / hardware back opens (and toggles) the in-flight pause menu.
             Kestrel.Game.Shell.MenuBack.FlightEscape = ToggleFlightPauseFromEscape;
             if (rocketGO != null)
@@ -2094,6 +2197,7 @@ namespace Kestrel.Slice
             }
             CheckDesignerLanding();
             TickReportFailsafe();
+            TickFlightUiWatchdog();
             if (chrome != null && chrome.Paused)
             {
                 // Pause must not stop BoosterLanding.Conclude: after insertion the report waits on

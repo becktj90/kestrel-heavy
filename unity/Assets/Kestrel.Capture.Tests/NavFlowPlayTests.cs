@@ -1001,5 +1001,39 @@ namespace Kestrel.Capture.Tests
                 ReportWatchdog.BlockRecoveryPresent = false;
             }
         }
+
+        /// <summary>
+        /// Trevor 2026-12-05 (TestFlight 2.1.0 (65), "It's stuck here"): the upper stage hung in space with its plume
+        /// running and no UI at all. The pause menu lives inside the flight HUD, so an auto-pause on focus loss (#586)
+        /// with the HUD hidden held the clock behind an invisible menu. Reproduce that screen on a live ascent: the HUD
+        /// retired (what the report chrome does) and the app losing focus. The flight must not be held, and the
+        /// FlightUiWatchdog must put the HUD and its Pause button back within a few seconds.
+        /// </summary>
+        [UnityTest]
+        [Timeout(300000)]
+        public IEnumerator LiveAscent_HudHiddenAndFocusLost_NeverFreezesBehindAnEmptyScreen()
+        {
+            yield return ToThePad(null);
+            var app = UnityEngine.Object.FindAnyObjectByType<SliceApp>();
+            var driver = UnityEngine.Object.FindAnyObjectByType<FlightDriver>();
+            yield return Until(() => driver.SimTime > 3.0 || !driver.Running, 60f);
+            Assert.IsTrue(driver.Running && driver.Result == null, "still on the ascent for the repro");
+            int before = app.FlightUiRescues;
+
+            ReportCardChrome.RetireFlight(app.UiForCapture);
+            Assert.IsFalse(app.FlightHudVisible, "repro: the flight HUD is off screen mid-ascent");
+            app.SendMessage("OnApplicationFocus", false, SendMessageOptions.RequireReceiver);
+            yield return null;
+            Assert.IsFalse(driver.Held, "no hold behind an invisible pause menu (the stuck frame)");
+
+            yield return Until(() => app.FlightHudVisible, (float)FlightUiWatchdog.StuckAfterSeconds + 4f);
+            Assert.IsTrue(app.FlightHudVisible, "the watchdog brings the flight HUD back");
+            Assert.That(app.FlightUiRescues, Is.GreaterThan(before), "it was the watchdog");
+            Assert.AreEqual(FlightUiRescue.RestoreHud, app.LastFlightUiRescue);
+            var pause = Find(UiIds.FlightPause);
+            Assert.IsNotNull(pause, "Pause exists");
+            Assert.IsTrue(NavIds.Shown(pause), "Pause is on screen again, so the player has a way out");
+            NothingThrew();
+        }
     }
 }
