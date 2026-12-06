@@ -16,6 +16,9 @@ namespace Kestrel.Slice.Editor
 {
     public static partial class BuildScript
     {
+        /// <summary>Scripting define for the QA mission-unlock launch args; set for the simulator export only.</summary>
+        public const string DebugUnlockDefine = "KH_DEBUG_UNLOCK";
+
         public static void BuildIOSSimulator()
         {
             string path = Arg("-customBuildPath") ?? Environment.GetEnvironmentVariable("KH_BUILD_PATH") ?? "build/iOSSimulator";
@@ -37,6 +40,9 @@ namespace Kestrel.Slice.Editor
                     locationPathName = path,
                     target = BuildTarget.iOS,
                     options = BuildOptions.None,
+                    // QA-only: compiles Kestrel.Game.Shell.DebugMissionUnlockBoot (-khStartMission / -khUnlockAll)
+                    // into this simulator export only. BuildIOS (TestFlight/App Store) passes no extra defines.
+                    extraScriptingDefines = new[] { DebugUnlockDefine },
                 });
                 result = report.summary.result;
                 Debug.Log($"[Kestrel] iOS Simulator export {result} in {report.summary.totalTime} -> {path}");
