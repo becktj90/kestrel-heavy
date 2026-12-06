@@ -7,7 +7,7 @@
 // Auto-assist is the default and is what a player who never touches the controls gets: with no
 // input the director returns the autopilot's own command bit-identically, so a never-burner lands
 // exactly as today (the KID retune's rule, carried to Unity, which has no Kid mode of its own).
-// Assisted lets the player add throttle above the autopilot and bias the tilt; Manual (Engineer)
+// Assisted lets the player add throttle above the autopilot and trim the point it flies to with TILT; Manual (Engineer)
 // hands the burn over entirely. Grades never change; only the score's landing bonus is multiplied
 // for a burn the player actually flew (MissionScore).
 using System;
@@ -19,8 +19,8 @@ namespace Kestrel.Core.Flight
     {
         /// <summary>Full autopilot, as before #79. No player input is read.</summary>
         Auto = 0,
-        /// <summary>Default. The autopilot's throttle is the floor and its tilt the centre: a player who
-        /// does nothing lands exactly as on Auto; holding burn and tilting steers from there.</summary>
+        /// <summary>Default. The autopilot's throttle is the floor and it keeps the attitude: a player who
+        /// does nothing lands exactly as on Auto; holding burn adds throttle and TILT moves the point it flies to.</summary>
         Assisted = 1,
         /// <summary>Engineer. The player's throttle and tilt are the command, with no autopilot floor.</summary>
         Manual = 2,
@@ -68,13 +68,6 @@ namespace Kestrel.Core.Flight
 
     public static class LandingBurnDirector
     {
-        /// <summary>How far the player's tilt can bias the autopilot's in Assisted, as a share of the
-        /// autopilot's own tilt cap at that altitude. The cap shrinks low down (0.2 rad), so the bias
-        /// shrinks with it and the autopilot can always straighten the stage out for the deck: a held
-        /// tilt steers the touchdown by tens of metres, never hundreds, and never blocks the final
-        /// straighten the way a fixed-radian bias did (m7 swung 210 m on a 0.25 rad bias).</summary>
-        public const double TiltAuthorityShare = 0.25;
-
         /// <summary>The Haven deck's swell when no mission ramp supplies one: the gentlest ramp entry
         /// (KH-1, 6). The web's px and Unity's metres share the scale (CADET landingTol 36 px against
         /// DeckRadiusM 36 m), so the ramp's swellAmp reads as metres unchanged.</summary>
@@ -114,36 +107,19 @@ namespace Kestrel.Core.Flight
                     PlayerInput = input.HasInput,
                 };
             }
+            // Assisted: TILT trims where the autopilot is flying to (RecoveryStick.Steer); the autopilot keeps the
+            // attitude. With no extra throttle the stick is the autopilot's own, plus the trim.
+            if (!(thrIn > 0)) return new RecoveryStick { Auto = true, Steer = tiltIn, PlayerInput = input.HasInput };
             var auto = RecoveryGuidance.Command(body, craft, RecoveryStick.Assisted);
             double thr = auto.Throttle > thrIn ? auto.Throttle : thrIn;
             return new RecoveryStick
             {
                 Auto = false,
-                PitchRad = BiasedPitch(auto.Pitch, tiltIn, tiltMax),
+                PitchRad = auto.Pitch,
                 Throttle = thr,
+                Steer = tiltIn,
                 PlayerInput = input.HasInput,
             };
-        }
-
-        /// <summary>The autopilot's landing attitude with the player's tilt bias on it (Assisted's steering law, and the
-        /// throttle-limited Manual burn's: ManualLandingBurn). <paramref name="tilt01"/> +1 moves the touchdown east.</summary>
-        public static double AssistedPitch(in RecoveryBody body, in RecoveryCraft craft, double tilt01)
-        {
-            RecoveryFrames.Axes(body.X, body.Y, out _, out double alt, out _, out _, out _, out _, out _);
-            var auto = RecoveryGuidance.Command(body, craft, RecoveryStick.Assisted);
-            return BiasedPitch(auto.Pitch, Clamp01(tilt01), RecoveryGuidance.LandingTiltMax(alt));
-        }
-
-        static double BiasedPitch(double autoPitch, double tiltIn, double tiltMax)
-        {
-            double autoTilt = RecoveryFrames.Wrap(autoPitch - Math.PI / 2);
-            // Tilt01 is the player's steer: +1 moves the touchdown east (further downrange), −1 west.
-            // The autopilot's tilt is the opposite sign (a positive auto tilt thrusts west to kill east
-            // drift), so the player's bias subtracts from it.
-            double tilt = autoTilt - tiltIn * TiltAuthorityShare * tiltMax;
-            if (tilt > tiltMax) tilt = tiltMax;
-            else if (tilt < -tiltMax) tilt = -tiltMax;
-            return Math.PI / 2 + tilt;
         }
 
         /// <summary>The burn's live numbers from the sample, against the deck where the swell has moved it.</summary>

@@ -18,7 +18,27 @@ namespace Kestrel.Core.Flight
         public const double FinAltM = 52000;
         public const double LegAltM = 650;
         /// <summary>The sink the hoverslam settles onto the deck at. Under 0.55 of the light-leg limit (2 m/s) is a Perfect catch.</summary>
-        public const double TouchdownSinkMps = 0.8;
+        public const double TouchdownSinkMps = 1.0;
+        /// <summary>The final descent's net deceleration (m/s²): the sink follows v² = touchdown² + 2·a·height down to
+        /// <see cref="FlareAltM"/>, so the last 30 m take about four seconds instead of a slow hover.</summary>
+        public const double FinalDecel = 3.0;
+        /// <summary>The last stretch held at <see cref="TouchdownSinkMps"/> (m).</summary>
+        public const double FlareAltM = 0.5;
+
+        /// <summary>Inside this height and distance from the aim point the burn flies the aim directly (position and
+        /// drift), tight enough to follow a moving deck; further out it taxis as before.</summary>
+        public const double TerminalAltM = 200, TerminalGapM = 70;
+        const double AimStiffness = 1.4, AimDamping = 2.2;
+        /// <summary>Below this height the tilt allowance shrinks to nothing, so a late correction cannot land the stage leaning.</summary>
+        public const double UprightAltM = 8;
+
+        /// <summary>The sink the final descent flies at <paramref name="alt"/> metres.</summary>
+        public static double FinalSink(double alt)
+        {
+            double h = alt - FlareAltM;
+            if (!(h > 0)) return TouchdownSinkMps;
+            return Math.Sqrt(TouchdownSinkMps * TouchdownSinkMps + 2 * FinalDecel * h);
+        }
 
         /// <summary>The entry burn window: it starts below this height on the way down.</summary>
         public const double EntryTopM = 42000;
@@ -32,6 +52,9 @@ namespace Kestrel.Core.Flight
         public const double BoostLeaveM = 25;
         /// <summary>The hoverslam never opens above this height.</summary>
         public const double LandingTopM = 9000;
+        /// <summary>A falling stage lights no lower than this: a very high thrust-to-weight booster could otherwise leave
+        /// the burn until 60 m, over in two seconds with nothing for the player to steer.</summary>
+        public const double LandingMinOpenM = 180;
         /// <summary>An open entry burn holds on this far under the target speed, so gravity does not reopen it every few seconds.</summary>
         public const double EntryUndershoot = 120;
 
@@ -95,6 +118,7 @@ namespace Kestrel.Core.Flight
             double gap = body.BargeArc - arc;
             double suicide = SuicideAlt(craft, radial, g, body.Mass);
             if (suicide > LandingTopM) suicide = LandingTopM;
+            else if (suicide > 0 && suicide < LandingMinOpenM) suicide = LandingMinOpenM;
             double mass = body.Mass > 1 ? body.Mass : (craft.DryKg > 1 ? craft.DryKg : 1);
             double spare = body.Prop - floor;
 
@@ -137,7 +161,7 @@ namespace Kestrel.Core.Flight
             };
 
             if (phase == RecoveryPhase.Landing)
-                Landing(east, radial, alt, gap, g, craft, mass, out cmd.Pitch, out cmd.Throttle);
+                Landing(body, east, radial, alt, gap, g, craft, mass, out cmd.Pitch, out cmd.Throttle);
             else if (phase == RecoveryPhase.Entry)
             {
                 // Retrograde, leaning a little toward Haven: a positive miss wants more westward thrust (pitch toward π).
@@ -229,7 +253,7 @@ namespace Kestrel.Core.Flight
         /// can never command an attitude the autopilot would not.</summary>
         public static double LandingTiltMax(double alt) => alt < 48 ? 0.2 : 0.55;
 
-        static void Landing(double east, double radial, double alt, double gap, double g, in RecoveryCraft craft, double mass,
+        static void Landing(in RecoveryBody body, double east, double radial, double alt, double gap, double g, in RecoveryCraft craft, double mass,
             out double pitch, out double throttle)
         {
             if (!(g > 0.1)) g = Atmosphere.G0;
@@ -242,26 +266,12 @@ namespace Kestrel.Core.Flight
             if (aNet < 1) aNet = 1;
 
             double altSafe = alt > 1 ? alt : 1;
-            double tGo = sink > 3 ? altSafe / sink : 5;
-            if (tGo < 1.5) tGo = 1.5;
-            double cap = alt < 48 ? 3.2 : alt < 400 ? 9 : 20;
-            if (Math.Abs(gap) > 80 && alt > 80)
-            {
-                double hurry = Math.Abs(gap) / 8.0;
-                if (hurry > cap) cap = hurry;
-                if (cap > 36) cap = 36;
-            }
-            double eastWant = gap / tGo;
-            if (eastWant > cap) eastWant = cap;
-            else if (eastWant < -cap) eastWant = -cap;
-            double eErr = east - eastWant;
-            double tiltMax = LandingTiltMax(alt);
-            double tilt = eErr / (Math.Abs(eErr) + 6.5);
-            tilt *= tiltMax;
-            pitch = Math.PI / 2 + tilt;
-
+            // A stage still far above the final curve brakes as hard as before (a late burn needs every metre);
+            // once it has the speed off, it rides the curve in.
+            double final = FinalSink(alt);
+            if (sink > 2 * final + 6) final = TouchdownSinkMps;
             double vTrack;
-            if (alt < 40) vTrack = TouchdownSinkMps;
+            if (alt < 40) vTrack = final;
             else if (alt < 900)
             {
                 // Blend onto the deck target. A knee at 40 m cannot stop a 100 m/s fall.
@@ -269,7 +279,7 @@ namespace Kestrel.Core.Flight
                 if (curve < 5.5) curve = 5.5;
                 double u = alt / 900.0;
                 vTrack = TouchdownSinkMps + (curve - TouchdownSinkMps) * u;
-                if (vTrack < TouchdownSinkMps) vTrack = TouchdownSinkMps;
+                if (vTrack < final) vTrack = final;
             }
             else
             {
@@ -277,8 +287,49 @@ namespace Kestrel.Core.Flight
                 vTrack = Math.Sqrt(2 * aNet * altSafe * 0.56);
                 if (vTrack < 5.5) vTrack = 5.5;
             }
+            // On the final curve the deceleration is fed forward, so the stage does not trail it into the deck.
+            double ahead = vTrack <= final && alt > FlareAltM ? FinalDecel : 0;
             double tau = alt < 40 ? 0.25 : 0.38;
-            double need = g + (sink - vTrack) / tau;
+            double need = g + ahead + (sink - vTrack) / tau;
+
+            // The aim point rides the deck: its swell, plus the uncorrected wind drift and the player's trim.
+            double deckV = 0, deckA = 0;
+            if (body.AimSet)
+            {
+                gap += LandingBurnDirector.DeckOffsetM(body.T, body.SwellAmpM) + body.AimOffsetM * RecoverySim.AimRamp(body);
+                deckV = LandingCoach.DeckSpeed(body.T, body.SwellAmpM);
+                deckA = -MissionRamp.SwellOmega * MissionRamp.SwellOmega * LandingBurnDirector.DeckOffsetM(body.T, body.SwellAmpM);
+            }
+            double rel = east - deckV;
+            double tiltMax = LandingTiltMax(alt);
+            if (alt < UprightAltM) tiltMax *= Math.Max(0.08, alt / UprightAltM);
+            double tilt;
+            if (body.AimSet && alt < TerminalAltM && Math.Abs(gap) < TerminalGapM)
+            {
+                double want = AimStiffness * gap - AimDamping * rel + deckA;
+                tilt = -Math.Atan2(want, Math.Max(need, 0.5 * g));
+                if (tilt > tiltMax) tilt = tiltMax;
+                else if (tilt < -tiltMax) tilt = -tiltMax;
+            }
+            else
+            {
+                double tGo = sink > 3 ? altSafe / sink : 5;
+                if (tGo < 1.5) tGo = 1.5;
+                double cap = alt < 48 ? 3.2 : alt < 400 ? 9 : 20;
+                if (Math.Abs(gap) > 80 && alt > 80)
+                {
+                    double hurry = Math.Abs(gap) / 8.0;
+                    if (hurry > cap) cap = hurry;
+                    if (cap > 36) cap = 36;
+                }
+                double eastWant = gap / tGo;
+                if (eastWant > cap) eastWant = cap;
+                else if (eastWant < -cap) eastWant = -cap;
+                double eErr = rel - eastWant;
+                tilt = tiltMax * eErr / (Math.Abs(eErr) + 6.5);
+            }
+            pitch = Math.PI / 2 + tilt;
+
             double vert = Math.Cos(tilt);
             if (vert < 0.55) vert = 0.55;
             throttle = need / (aThr * vert);

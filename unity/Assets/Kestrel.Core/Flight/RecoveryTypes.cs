@@ -35,6 +35,10 @@ namespace Kestrel.Core.Flight
         /// director sets it from the burn controls; the engineer stick from its buttons). The sim
         /// ignores it; BoosterLanding reads it to say whether the burn was player-flown.</summary>
         public bool PlayerInput;
+        /// <summary>The player's TILT on the landing burn (-1..1, positive east) as a trim of the autopilot's aim
+        /// point: while held it moves the point the stage is flown to by <see cref="RecoverySim.TrimMps"/>, and the
+        /// point stays where it was left. Read only in the Landing phase.</summary>
+        public double Steer;
 
         public static RecoveryStick Assisted => new RecoveryStick { Auto = true };
     }
@@ -46,6 +50,11 @@ namespace Kestrel.Core.Flight
         public RecoveryPhase Phase;
         public double Fins, Legs01;
         public bool FuelEmpty;
+        /// <summary>True once the landing burn has an aim point (<see cref="RecoveryBody.AimSet"/>).</summary>
+        public bool HasAim;
+        /// <summary>Where the autopilot is flying to, metres from the moving deck's centre (+ east): the wind drift
+        /// it has not corrected, plus the player's TILT trim.</summary>
+        public double AimM;
     }
 
     public struct RecoveryCommand
