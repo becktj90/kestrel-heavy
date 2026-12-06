@@ -1,5 +1,7 @@
 // Max-Q throttle (fun upgrade 3, Dec 2026). As the air load (dynamic pressure q = ½ρv²) climbs on the first stage, the
-// HUD asks the player to THROTTLE DOWN. Easing off slows the climb through the thick air, so the peak load is lower;
+// HUD asks the player to THROTTLE DOWN. Held down, a q-limiter eases the throttle just enough to hold the load near
+// TargetStress of the airframe's limit (down to DownThrottle at most), so the peak load is lower on a tight design and
+// a roomy one keeps its climb (a deep dip on a no-law workhorse cut off eccentric: DECISIONS #83, KH-3/KH-5 live pad);
 // once q has peaked and fallen away the HUD asks for THROTTLE UP. Down before the peak and back up quickly earns the
 // max-Q skill check. Ignoring it flies full throttle (or the design's own law) through the peak: the airframe takes the
 // higher load, and on a tight design q can pass its structural limit (FailureModel StructuralMaxQ breaks it up).
@@ -68,6 +70,12 @@ namespace Kestrel.Core.Flight
         public const double ReducedScale = 1.5;
         /// <summary>The prompt never opens above this altitude (m): the air is too thin to matter.</summary>
         public const double MaxArmAltM = 30000;
+        /// <summary>Held down, the throttle eases only as far as it takes to keep the air load near this share of the limit
+        /// (a q-limiter, like a real throttle bucket). A design with structural margin to spare barely changes its climb;
+        /// a tight one eases off properly. Below it the engines stay at full.</summary>
+        public const double TargetStress = 0.85;
+        /// <summary>How hard the q-limiter eases per unit of load over the target.</summary>
+        public const double LimiterGain = 3.0;
         /// <summary>The load bar's safe zone ends at this share of the limit.</summary>
         public const double SafeStress = 0.80;
 
@@ -130,8 +138,16 @@ namespace Kestrel.Core.Flight
         /// already easing off), so the two never stack below the engine's floor.</summary>
         public double Scale(in AscentSample s)
         {
-            if (!Down || !s.Thrusting || s.StageIndex != 0 || s.MaxQThrottling) { applied = 1; return 1; }
-            double level = DownLevel;
+            if (!s.Thrusting || s.StageIndex != 0 || s.MaxQThrottling) { applied = 1; return 1; }
+            if (!Down) { applied = 1; return 1; }
+            double level = 1;
+            if (qLimPa > 0)
+            {
+                double over = LiveStress - TargetStress;
+                if (over > 0) level = 1 - LimiterGain * over;
+            }
+            else level = DownLevel;
+            if (level < DownLevel) level = DownLevel;
             if (fullTwr > 0 && !double.IsInfinity(fullTwr))
             {
                 double floor = MinHoldTwr / fullTwr;
@@ -155,6 +171,7 @@ namespace Kestrel.Core.Flight
             }
             if (s.Thrusting && s.MassKg > 1 && s.ThrustN > 0 && applied > 0.05)
                 fullTwr = s.ThrustN / applied / (s.MassKg * Atmosphere.G0);
+
             if (q > maxSeen) { maxSeen = q; maxSeenT = s.T; }
             LiveStress = qLimPa > 0 ? q / qLimPa : 0;
             if (Offered && LiveStress > PeakStress) PeakStress = LiveStress;

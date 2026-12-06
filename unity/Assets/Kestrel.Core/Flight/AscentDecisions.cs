@@ -959,13 +959,14 @@ namespace Kestrel.Core.Flight
             else if (maxQ.Down)
             {
                 p.Eyebrow = "MAX-Q · THROTTLED DOWN";
-                p.Quote = "Holding " + (maxQ.DownLevel * 100).ToString("0", inv) + "% through max-Q. Throttle up when it passes.";
+                p.Quote = "Throttled down: easing the air load. Throttle up when max-Q passes.";
                 p.Primary = "THROTTLE UP (TOO SOON)";
                 p.Detail = load + history;
                 p.Marker = Math.Max(0, Math.Min(1, maxQ.LiveStress));
                 p.GreenStart = 0;
                 p.GreenEnd = MaxQCall.SafeStress;
-                p.InGreen = maxQ.LiveStress <= MaxQCall.SafeStress;
+                // InGreen means "pressing now is right": held down, the press would throttle up too soon.
+                p.InGreen = false;
                 p.Spoken = "Throttled down.";
             }
             else
@@ -977,7 +978,7 @@ namespace Kestrel.Core.Flight
                 p.Marker = Math.Max(0, Math.Min(1, maxQ.LiveStress));
                 p.GreenStart = 0;
                 p.GreenEnd = MaxQCall.SafeStress;
-                p.InGreen = maxQ.LiveStress <= MaxQCall.SafeStress;
+                p.InGreen = true;
                 p.Spoken = "Max-Q coming. Throttle down.";
             }
             return p;

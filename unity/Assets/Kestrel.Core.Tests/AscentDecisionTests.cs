@@ -150,10 +150,15 @@ namespace Kestrel.Core.Tests
             var schedule = Jittered();
             Assert.Less(schedule.SepScale(1), 1);
             var hit = StageDirector(schedule, false);
-            hit.Advance(StageSample(), 0.05);
+            // Tap-to-stage: 2 s of burn left is the Good zone (StagingWindow).
+            var inGood = StageSample();
+            inGood.BurnLeftS = 2.0;
+            inGood.BurnLeftKnown = true;
+            hit.Advance(inGood, 0.05);
             Assert.IsTrue(hit.IsOpen(AscentCall.Staging));
             Assert.IsTrue(hit.Choose(AscentCall.Staging, true));
             Assert.AreEqual(AscentGrade.Good, hit.GradeOf(AscentCall.Staging));
+            Assert.AreEqual(StageTapGrade.Good, hit.LastStageGrade);
             Assert.AreEqual(1, schedule.SepScale(1), 1e-12);
 
             var missed = Jittered();
@@ -162,7 +167,10 @@ namespace Kestrel.Core.Tests
             late.Advance(StageSample(), 0.05);
             Assert.IsTrue(late.Skip(AscentCall.Staging));
             Assert.AreEqual(AscentGrade.Late, late.GradeOf(AscentCall.Staging));
-            Assert.AreEqual(before, missed.SepScale(1), 1e-12);
+            Assert.AreEqual(StageTapGrade.Auto, late.LastStageGrade);
+            // Tap-to-stage: no tap (Auto) still separates cleanly at burnout, with no bonus. Not tapping is never a penalty.
+            Assert.Less(before, 1);
+            Assert.AreEqual(1, missed.SepScale(1), 1e-12);
             Assert.IsFalse(late.Command.Lost);
         }
 
@@ -226,7 +234,8 @@ namespace Kestrel.Core.Tests
                 T = 20, AltM = 11000, SpeedMps = 500, QPa = 31000, ThrustN = 8e6, MassKg = 4e5,
                 Thrusting = true, PropFraction = 0.1,
             }, 0.05);
-            Assert.AreEqual(2, director.OpenCount);
+            // STAGE is a soft prompt: on the HUD (PromptCount) but it never blocks Skip (OpenCount).
+            Assert.AreEqual(2, director.PromptCount);
             Assert.AreEqual(AscentLayout.MaxPrompts, director.OpenPrompts().Length);
             int open = (director.IsOpen(AscentCall.EngineOut) ? 1 : 0) + (director.IsOpen(AscentCall.Pitch) ? 1 : 0) + (director.IsOpen(AscentCall.Staging) ? 1 : 0);
             Assert.AreEqual(2, open, "three calls ready, two prompts open");

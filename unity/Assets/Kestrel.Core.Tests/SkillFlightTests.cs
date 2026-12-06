@@ -277,9 +277,9 @@ namespace Kestrel.Core.Tests
         }
 
         /// <summary>A call opened on a load climbing slowly (1% a second) at 30 kPa.</summary>
-        static MaxQCall Armed()
+        static MaxQCall Armed(double qLimPa = 50000)
         {
-            var m = new MaxQCall(50000, false, 0.4, false);
+            var m = new MaxQCall(qLimPa, false, 0.4, false);
             m.Step(Q(28, 29400));
             m.Step(Q(29, 29700));
             m.Step(Q(30, 30000));
@@ -333,9 +333,15 @@ namespace Kestrel.Core.Tests
             Assert.AreEqual(0.8, m.PeakStress, 0.01, "40 of 50 kPa");
             Assert.IsFalse(m.Hit);
 
-            var live = Armed();
+            // Held down on a roomy airframe (30 of 50 kPa) the q-limiter has nothing to ease: full thrust, same climb.
+            var roomy = Armed();
+            roomy.Toggle();
+            Assert.AreEqual(1.0, roomy.Scale(Q(30, 30000)), 1e-12);
+
+            // On a tight one (30 of 32 kPa, past the 85% target) it eases off, never below the down floor.
+            var live = Armed(32000);
             Assert.IsTrue(live.PromptOpen);
-            Assert.AreEqual(1.0, live.Scale(Q(30, 30000)));
+            Assert.AreEqual(1.0, live.Scale(Q(30, 30000)), "nothing changes until the player throttles down");
             live.Toggle();
             Assert.AreEqual(MaxQCall.DownThrottle, live.Scale(Q(30, 30000)), 1e-9);
             var lawThrottling = Q(30, 30000); lawThrottling.MaxQThrottling = true;
@@ -355,9 +361,12 @@ namespace Kestrel.Core.Tests
         [Test]
         public void ThrottlingThroughMaxQ_LowersThePeakAirLoad()
         {
-            var hands = Fly(3, null);
-            var skilled = Fly(3, Skilled);
-            Assert.AreEqual(MaxQGrade.Perfect, skilled.skill.MaxQ, "KH-3 workhorse: the call is offered and flown");
+            // KH-5's workhorse peaks at about 98% of what its airframe holds hands-off: a tight design.
+            var hands = Fly(5, null);
+            var skilled = Fly(5, Skilled);
+            Assert.That(hands.skill.MaxQPeakStress, Is.GreaterThan(MaxQCall.TargetStress));
+            Assert.AreEqual(MaxQGrade.Perfect, skilled.skill.MaxQ, "the call is offered and flown");
+            Assert.IsTrue(skilled.passed, "easing off keeps the mission");
             Assert.That(skilled.qPeakKPa, Is.LessThan(hands.qPeakKPa * 0.97),
                 string.Format(CultureInfo.InvariantCulture, "peak q {0:0.0} kPa hands-off vs {1:0.0} throttled", hands.qPeakKPa, skilled.qPeakKPa));
             Assert.That(skilled.skill.MaxQPeakStress, Is.LessThan(hands.skill.MaxQPeakStress));
