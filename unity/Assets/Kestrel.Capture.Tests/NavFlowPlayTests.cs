@@ -647,16 +647,17 @@ namespace Kestrel.Capture.Tests
             Assert.IsTrue(driver.Coasting, "still coasting under Hold");
             driver.CaptureClock = false;
             // The chase eases into the band over 0.6 s, and the pump left that ease at zero.
-            // Two fast frames wrote a band whose nose was still in the banner (run 43647984865:
-            // band (0.22, 0.43), nose at 0.59). Wait the ease out. At 60 fps that is ~0.6 s of
-            // coast wall, inside the 1.5 s still left on a 3 s coast.
-            float glide = 0f;
-            while (glide < 0.9f && driver.Coasting)
+            // Wait in frames, not accumulated unscaledDeltaTime. After the capture-clock pump a
+            // hitch can make the next Update see >= 0.9 s of wall before LateUpdate has applied
+            // that dt to the ease — the same mid-ease band as run 43647984865 and #582 run
+            // 47548954859 (band (0.22, 0.43), nose at 0.59). A 90-frame cap is 0.6 s plus slack
+            // at 60 fps, and still finishes inside the remaining coast at a few fps.
+            const int easeFrames = 90;
+            int eased = 0;
+            while (eased < easeFrames && driver.Coasting)
             {
                 yield return null;
-                float dt = Time.unscaledDeltaTime;
-                if (float.IsNaN(dt) || dt < 0f) dt = 0f;
-                glide += dt;
+                eased++;
                 var traced = hopApp.CoastTrace;
                 if (traced.y - traced.x > 0.1f && traced.w <= traced.y + 0.01f && traced.z >= traced.x - 0.01f)
                     break;
