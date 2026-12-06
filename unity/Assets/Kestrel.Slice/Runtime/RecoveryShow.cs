@@ -44,6 +44,7 @@ namespace Kestrel.Slice
         double downAge;
         // Bullseye landing: body time the Landing phase opened (NaN before), for the coach's first-seconds tip.
         double burnStartT = double.NaN;
+        LandingCoachCue lastCue;
         LandingSkillResult skill;
         // Fun review 2026-12: Engineer's throttle-limited landing burn (the autopilot brakes, then hands over).
         readonly ManualLandingBurn manualBurn = new ManualLandingBurn();
@@ -165,6 +166,7 @@ namespace Kestrel.Slice
             puffed = false;
             downAge = 0;
             burnStartT = double.NaN;
+            lastCue = LandingCoachCue.None;
             skill = null;
             manualBurn.Reset();
             if (landing != null) landing.Release();
@@ -608,7 +610,8 @@ namespace Kestrel.Slice
             if (double.IsNaN(burnStartT)) burnStartT = sample.T;
             var hint = LandingCoach.Hint(sample, craft, landing != null ? landing.SwellAmpM : 0,
                 engineer ? LandingBurnAssist.Manual : LandingBurnAssist.Assisted, sample.T - burnStartT,
-                engineer ? manualBurn : null);
+                engineer ? manualBurn : null, lastCue);
+            lastCue = hint.Cue;
             SetPanelLine(burnTitle, hint.Cue == LandingCoachCue.None ? LandingBurnHud.Title : hint.Text);
             burnTitle.style.color = Ui(LandingCoachPalette.For(hint));
         }

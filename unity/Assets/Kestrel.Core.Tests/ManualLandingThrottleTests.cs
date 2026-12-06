@@ -100,7 +100,9 @@ namespace Kestrel.Core.Tests
             Assert.IsTrue(manual.HandedOver, "the autopilot hands the burn over");
             var at = landing.Sample();
             Assert.GreaterOrEqual(at.Alt, ManualLandingBurn.HandoverFloorM);
-            Assert.LessOrEqual(at.Sink, ManualLandingBurn.HandoverSink(at, h.Craft) + 1e-9);
+            // Sampled one 60 fps step after the hand-over check: the firmer final descent (2026-12-05) can still be
+            // shedding sink while the height drops, so allow one frame of g.
+            Assert.LessOrEqual(at.Sink, ManualLandingBurn.HandoverSink(at, h.Craft) + Kestrel.Core.Physics.Atmosphere.G0 / 60.0);
             var firstCall = LandingCoach.Hint(at, h.Craft, Swell, LandingBurnAssist.Manual, 99, manual);
             Assert.AreEqual(LandingCoachCue.Burn, firstCall.Cue, "handed over just past the BURN line: the first call is BURN");
             Assert.IsTrue(firstCall.Urgent);

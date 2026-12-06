@@ -35,8 +35,8 @@ namespace Kestrel.Core.Flight
         double accum;
         bool haveShot;
         double shotDown, shotAlt, shotSpeed, shotPitchDeg;
-        /// <summary>#79: the Haven deck's swell amplitude (metres). The deck's charted centre stays the
-        /// guidance aim; the swell moves the deck around it, and the touchdown miss is measured against
+        /// <summary>#79: the Haven deck's swell amplitude (metres). The swell moves the deck around its charted
+        /// centre; the landing burn rides it (RecoveryBody.SwellAmpM), and the touchdown miss is measured against
         /// where the deck is when the stage arrives.</summary>
         double swellAmpM = LandingBurnDirector.DefaultSwellAmpM;
         /// <summary>#79: the player gave throttle or tilt input while the Landing phase was flying.</summary>
@@ -263,6 +263,7 @@ namespace Kestrel.Core.Flight
             double vEast = shotSpeed * Math.Cos(rad);
             double vUp = shotSpeed * Math.Sin(rad);
             body = RecoverySim.Begin(craft, shotDown, shotAlt, vEast, vUp);
+            body.SwellAmpM = swellAmpM;
             marks = new RecoveryMark[8];
             markCount = 0;
             accum = 0;
