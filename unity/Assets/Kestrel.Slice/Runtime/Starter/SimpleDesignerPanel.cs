@@ -62,6 +62,7 @@ namespace Kestrel.Slice
         readonly List<Label> partLabels = new List<Label>();
         readonly List<Label> chipLabels = new List<Label>();
         readonly SimpleAdvancedView advancedView;
+        int verdictsSeen = -1;
         readonly Stack<StarterChoice> undo = new Stack<StarterChoice>();
         StarterChoice before;
         bool hasBefore, testShown = true, shown = true, laidOut, wasYes;
@@ -334,7 +335,14 @@ namespace Kestrel.Slice
         /// (so option notes and the fix button fill in). SliceApp calls this from Update while the designer shows.</summary>
         public void TickPrediction()
         {
-            try { if (Rocket.StepPrediction(ReferenceAscent.FrameBudgetMs) || Meter.State != SimpleMeterState.Checking && Fix == null && Meter.State == SimpleMeterState.No) Refresh(); }
+            // Refresh only when a verdict lands (the current setting or a neighbour): the meter, the option notes and the
+            // cheapest passing fix all read the cache, and an idle predictor never rebuilds the screen.
+            try
+            {
+                bool current = Rocket.StepPrediction(ReferenceAscent.FrameBudgetMs);
+                int seen = Rocket.VerdictCount;
+                if (current || seen != verdictsSeen) { verdictsSeen = seen; Refresh(); }
+            }
             catch (Exception e) { Debug.LogWarning("[Designer] predictor: " + e.Message); }
         }
 

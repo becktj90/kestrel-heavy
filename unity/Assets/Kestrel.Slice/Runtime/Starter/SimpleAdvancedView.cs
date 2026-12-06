@@ -58,10 +58,18 @@ namespace Kestrel.Slice
             Refresh();
         }
 
+        string built;
+
+        /// <summary>Rebuild the cards only when what they show changed (the setting, the meter, the open glossary word or
+        /// the scale), so a tap's pointer-down target is never swapped out under the finger.</summary>
         public void Refresh()
         {
             var r = panel.Rocket;
             var c = r.Choice;
+            var mr = panel.Meter;
+            string sig = c.Key + "|" + c.Build + "|" + mr.State + "|" + mr.Verdict + "|" + mr.Reach + "|" + glossaryOpen + "|" + upp;
+            if (sig == built) return;
+            built = sig;
             scroll.contentContainer.Clear();
 
             // ---- reach by stage ----

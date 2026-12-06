@@ -280,6 +280,10 @@ namespace Kestrel.Core.Designer
         /// <summary>The cached verdict for any setting, without flying (the Simple designer's option notes and fix).</summary>
         public bool TryVerdictFor(StarterChoice c, out StarterVerdict v) => verdicts.TryGetValue(c, out v);
 
+        /// <summary>How many settings the predictor has judged so far (current and neighbours); a change means new
+        /// option notes or a cheaper fix can show.</summary>
+        public int VerdictCount => verdicts.Count;
+
         /// <summary>Which settings the predictor warms after the current one. Null: the Starter controls' one-tap
         /// neighbours. The Simple designer sets <see cref="SimpleDesigner.Neighbours"/>.</summary>
         public Func<StarterChoice, IEnumerable<StarterChoice>> NeighbourSource { get; set; }
