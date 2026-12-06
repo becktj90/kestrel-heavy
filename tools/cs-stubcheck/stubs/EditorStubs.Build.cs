@@ -20,7 +20,7 @@ namespace UnityEditor
     public enum ManagedStrippingLevel { Disabled, Minimal, Low, Medium, High }
     public enum Il2CppCodeGeneration { OptimizeSpeed, OptimizeSize }
     public enum ImportAssetOptions { Default, ForceUpdate, ForceSynchronousImport }
-    public struct BuildPlayerOptions { public string[] scenes; public string locationPathName; public BuildTarget target; public BuildTargetGroup targetGroup; public BuildOptions options; }
+    public struct BuildPlayerOptions { public string[] scenes; public string locationPathName; public BuildTarget target; public BuildTargetGroup targetGroup; public BuildOptions options; public string[] extraScriptingDefines; }
     public static class BuildPipeline { public static Build.Reporting.BuildReport BuildPlayer(BuildPlayerOptions o) => null; }
     public class EditorBuildSettingsScene { public EditorBuildSettingsScene(string path, bool enabled) { this.path = path; this.enabled = enabled; } public string path; public bool enabled; }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes { get; set; } }

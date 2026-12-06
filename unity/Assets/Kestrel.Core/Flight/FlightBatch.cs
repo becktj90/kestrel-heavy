@@ -284,7 +284,8 @@ namespace Kestrel.Core.Flight
                 flight.apoKm * 1000, flight.periKm * 1000, flight.c3Km2PerS2, dv, out criterion);
         }
 
-        static double GLimit(Catalog catalog, Design design, CampaignMission mission)
+        /// <summary>The peak-g limit the stars use (payload maxG, else 8 g). Public for the Simple designer meter.</summary>
+        public static double GLimit(Catalog catalog, Design design, CampaignMission mission)
         {
             double g = 8;
             if (design.payloadType != null && catalog.PayloadById.TryGetValue(design.payloadType, out var pl) && pl.maxG > 0 && pl.maxG < g)

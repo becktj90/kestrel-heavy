@@ -59,7 +59,7 @@ namespace Kestrel.Slice
         LiveSpare liveSpare;
         VisualElement seqRow; Label hVerdict, hPulse, hCallout; Button skipCount;
         // Phase 1 Starter screen (PR 5): shown instead of the existing designer while every designer.* flag is off.
-        StarterPanel starter; StarterRocket starterRocket; JsonObject starterEntryDesign; bool starterMode; FeatureFlags flagsSeen;
+        SimpleDesignerPanel starter; StarterRocket starterRocket; JsonObject starterEntryDesign; bool starterMode; FeatureFlags flagsSeen;
         // Starter preview camera: frames the vehicle alone above the sheet while Starter is up (HangarCamera is off then).
         StarterPreviewCamera starterCam;
 
@@ -711,7 +711,7 @@ namespace Kestrel.Slice
                 }
                 // Starter: the rocket window sits above the sheet (portrait) or left of the side panel (landscape web).
                 float top = starter.SheetTopPanel;
-                float sf = starter.Frame == null || starter.Frame.Wide || float.IsNaN(top) ? 1f : DesignFraming.VisibleFraction(ui.layout.height, top);
+                float sf = starter.Frame == null || float.IsNaN(top) ? 1f : DesignFraming.VisibleFraction(ui.layout.height, top);
                 if (hangarCam != null && hangarCam.enabled) hangarCam.SetBottomVisible(sf);
                 else FrameCamera(frameHeight, sf);
                 return;
@@ -1404,7 +1404,9 @@ namespace Kestrel.Slice
                 starterEntryDesign = session.Design != null ? JsonMut.CloneObject(session.Design) : null;
                 var hudEl = ui.Q("hud");
                 var parent = hudEl != null && hudEl.parent != null ? hudEl.parent : ui;
-                starter = new StarterPanel(starterRocket, parent, hudEl != null ? parent.IndexOf(hudEl) : -1);
+                // Simple designer v2 (PROPOSAL.md): the orbit meter, a labelled rocket and fixed big buttons replace
+                // the Starter sheet; StarterPanel stays for its device tests until the old screen is retired.
+                starter = new SimpleDesignerPanel(starterRocket, parent, hudEl != null ? parent.IndexOf(hudEl) : -1);
                 starter.LaunchRequested += StarterLaunch;
                 starter.BackRequested += StarterBack;
                 starter.TestRequested += StarterTest;   // DECISIONS #102: "Test it" left of LAUNCH
