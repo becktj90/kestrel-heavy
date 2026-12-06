@@ -2240,7 +2240,8 @@ namespace Kestrel.Slice
             {
                 if (hMsg != null) hMsg.text = "Flight ended before MECO";
             }
-            bool ended = flight.Lost || (!flight.Running && flight.Sim.Done);
+            // The transfer / departure burn plays after Running drops (#591): a stage is still flying until it ends.
+            bool ended = flight.Lost || (!flight.Running && flight.Sim.Done && !flight.BurnPlaying);
             again?.EnableInClassList("hidden", !BoosterHud.ShowsBackToDesign(ended, RecoveryLog.Active));
         }
 
