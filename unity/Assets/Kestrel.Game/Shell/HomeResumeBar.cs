@@ -1,8 +1,7 @@
-// Credits chip and CONTINUE on Home. CONTINUE appears only when a draft, a saved rocket, or a cleared mission
+// Bank chip (career Kc) and CONTINUE on Home. CONTINUE appears only when a draft, a saved rocket, or a cleared mission
 // exists; on Home it is the LAUNCH key itself (one primary CTA), and the chip shows only with home.creditsChip.
 // Text shrinks until it fits 335 px.
 using System;
-using Kestrel.Core.Economy;
 using Kestrel.Core.Flight;
 using Kestrel.Core.Save;
 using UnityEngine;
@@ -16,7 +15,7 @@ namespace Kestrel.Game.Shell
         public const string ChipName = "home-credits";
         public const string ContinueName = "home-continue";
 
-        public static VisualElement Build(long credits, bool showContinue, Action onContinue)
+        public static VisualElement Build(long bankKc, bool showContinue, Action onContinue)
         {
             var face = Resources.Load<Font>("KHFonts/SpaceGrotesk-Medium");
             var bar = new VisualElement { name = BarName, pickingMode = PickingMode.Ignore };
@@ -29,7 +28,7 @@ namespace Kestrel.Game.Shell
             bar.style.height = 48;
             bar.style.minHeight = 44;
 
-            var chip = new Label(CreditsText.Chip(credits)) { name = ChipName, pickingMode = PickingMode.Ignore };
+            var chip = new Label(HomeRecord.BankChip(bankKc)) { name = ChipName, pickingMode = PickingMode.Ignore };
             Face(chip, face, 18);
             chip.style.flexGrow = 1;
             chip.style.flexShrink = 1;
@@ -52,18 +51,18 @@ namespace Kestrel.Game.Shell
         }
 
         /// <summary>Add the bar and pin it in the top-left corner band, clear of the title, stats, gear and EXIT.</summary>
-        public static void Mount(VisualElement root, long credits, bool showContinue, Action onContinue) => Mount(root, credits, showContinue, onContinue, null);
+        public static void Mount(VisualElement root, long bankKc, bool showContinue, Action onContinue) => Mount(root, bankKc, showContinue, onContinue, null);
 
         /// <summary>As above; <paramref name="caption"/> is CONTINUE's sub-line, what it opens (ResumeActions.Caption).</summary>
-        public static void Mount(VisualElement root, long credits, bool showContinue, Action onContinue, string caption)
+        public static void Mount(VisualElement root, long bankKc, bool showContinue, Action onContinue, string caption)
         {
             if (root == null) return;
             var old = root.Q(BarName);
             if (old != null) old.RemoveFromHierarchy();
             // Starter Home (feat(home-simple)): CONTINUE is the one primary CTA, so it rides Home's LAUNCH key and the
-            // bar keeps only the credits chip, which home.creditsChip hides by default. Off Home the bar is unchanged.
+            // bar keeps only the bank chip, which home.creditsChip hides by default. Off Home the bar is unchanged.
             bool onCta = MainMenuOverlay.UseContinue(root, showContinue ? onContinue : null, showContinue ? caption : null);
-            var bar = Build(credits, showContinue && !onCta, onContinue);
+            var bar = Build(bankKc, showContinue && !onCta, onContinue);
             root.Add(bar);
             // home.creditsChip shows or hides the chip, now and whenever FeatureFlags.Changed fires.
             if (onCta) MainMenuOverlay.ApplyFeatures(root);

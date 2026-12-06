@@ -102,7 +102,7 @@ namespace Kestrel.Game.Tests
                     var button = bar.Q<Button>(HomeResumeBar.ContinueName);
                     Assert.That(chip, Is.Not.Null, height + " chip");
                     Assert.That(button, Is.Not.Null, height + " CONTINUE");
-                    Assert.That(chip.text, Is.EqualTo("9999 credits"));
+                    Assert.That(chip.text, Is.EqualTo("Bank 10.0k Kc"));
                     Assert.That(button.text, Is.EqualTo("CONTINUE"));
                     Assert.That(chip.resolvedStyle.fontSize, Is.GreaterThanOrEqualTo(14f), height + " chip size");
                     Assert.That(button.resolvedStyle.fontSize, Is.GreaterThanOrEqualTo(14f), height + " button size");

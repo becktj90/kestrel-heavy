@@ -1,7 +1,6 @@
 // Continue from Home: the draft first, then the newest saved rocket, then Design first.
 using System;
 using System.IO;
-using Kestrel.Core.Economy;
 using Kestrel.Core.Flight;
 using Kestrel.Core.Hangar;
 using Kestrel.Core.Json;
@@ -28,21 +27,6 @@ namespace Kestrel.Game.Shell
                 catch (Exception) { }
             }
             return ResumeOffer.Show(draft, designs, ScreenStub.ClearedCount());
-        }
-
-        public static long Credits()
-        {
-            if (CreditsPlay.Current != null) return CreditsPlay.Current.Balance < 0 ? 0 : CreditsPlay.Current.Balance;
-            string dir = CreditsPlay.SaveDir();
-            if (!Directory.Exists(dir)) return 0;
-            try
-            {
-                var text = Resources.Load<TextAsset>("KestrelData/credits");
-                if (text == null || string.IsNullOrEmpty(text.text)) return 0;
-                var wallet = CreditsWallet.Load(Open(dir), CreditsTable.Parse(text.text));
-                return wallet.Balance < 0 ? 0 : wallet.Balance;
-            }
-            catch (Exception) { return 0; }
         }
 
         /// <summary>The rocket CONTINUE opens and the mission it carries: the draft, else the newest save; the draft's
@@ -92,48 +76,53 @@ namespace Kestrel.Game.Shell
             {
                 var design = Pick(out var missionId, out var name, out var fromDraft);
                 if (design == null) return null;
-                var mission = ResumeMission(ScreenStub.LoadCampaign(), missionId);
+                var mission = ResumeMission(ScreenStub.LoadCampaign(), missionId, out var movedOn);
                 string line = mission != null && !string.IsNullOrEmpty(mission.Name) ? MissionContext.LabelFor(mission.Index) + " \u00B7 " + mission.Name : null;
-                return ResumeOffer.Caption(fromDraft, line, name);
+                // Moved on to the next mission: the saved rocket's name is not what opens, so the line names the mission.
+                return ResumeOffer.Caption(fromDraft || movedOn, line, name);
             }
             catch (Exception) { return null; }
         }
 
-        /// <summary>
-        /// The mission CONTINUE carries. A draft may still name a later KH after a career restart;
-        /// soft-linear only opens Cleared+1, and the caption uses the same mission <see cref="Open"/> will.
-        /// </summary>
-        static CampaignMission ResumeMission(Campaign campaign, string missionId)
-        {
-            int cleared = ScreenStub.ClearedCount();
-            var mission = campaign != null && !string.IsNullOrEmpty(missionId) ? campaign.ById(missionId) : null;
-            if (mission != null && mission.Index > cleared + 1)
-                mission = HomeRoutes.NextMission(campaign, cleared);
-            return mission;
-        }
+        /// <summary>The mission CONTINUE carries (HomeRoutes.ContinueMission), the same for the caption and <see cref="Open"/>.</summary>
+        static CampaignMission ResumeMission(Campaign campaign, string missionId, out bool movedOn)
+            => HomeRoutes.ContinueMission(campaign, missionId, ScreenStub.ClearedCount(), out movedOn);
 
-        /// <summary>Arm the pad with the rocket to resume and open the designer. A fresh career uses Design first.</summary>
+        /// <summary>Arm the pad with the rocket to resume and open the designer. A fresh career uses Design first.
+        /// A saved mission already passed opens the next mission with its starter.</summary>
         public static RouteResult Open()
         {
             var design = Pick(out var missionId, out _, out _);
             if (design == null)
                 return HomeRoutes.DesignFirst(ScreenStub.LoadCampaign(), ScreenStub.ClearedCount(), ScreenStub.LoadCatalog(), ScreenStub.LoadHangar()?.templates);
 
-            PadHandoff.Arm(design, false, true);
             var campaign = ScreenStub.LoadCampaign();
-            var mission = ResumeMission(campaign, missionId);
-            if (mission != null)
+            var mission = ResumeMission(campaign, missionId, out var movedOn);
+            var ctx = mission != null ? MissionContext.FromMission(campaign, mission) : null;
+            if (ctx != null && movedOn)
             {
-                var ctx = MissionContext.FromMission(campaign, mission);
-                if (ctx != null)
+                // No starter for the next mission: the saved rocket still opens on it.
+                var choice = HomeAutoBuild.Choose(ScreenStub.LoadCatalog(), ScreenStub.LoadHangar()?.templates, mission);
+                if (choice != null && choice.Design != null)
                 {
-                    GameSession.Carry(ctx);
-                    return new RouteResult(SessionScreens.Design, SessionScreens.None, ctx);
+                    design = choice.Design;
+                    ctx.VehicleLine = choice.VehicleLine;
+                    ctx.ReachLine = choice.ReachLine;
+                    ctx.AutoPad = false;
                 }
+            }
+            PadHandoff.Arm(design, false, true);
+            if (ctx != null)
+            {
+                GameSession.Carry(ctx);
+                return new RouteResult(SessionScreens.Design, SessionScreens.None, ctx);
             }
             GameSession.Clear();
             return new RouteResult(SessionScreens.Design, SessionScreens.None, null);
         }
+
+        /// <summary>The career bank in whole Kc, the one the report card prints (HomeRecord.BankKc). 0 on a fresh career.</summary>
+        public static long BankKc() => ScreenStub.CareerBankKc();
 
         static NativeStore Open(string dir)
             => new NativeStore(dir, () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), () => 0.5);

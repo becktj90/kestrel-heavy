@@ -71,6 +71,13 @@ namespace Kestrel.Core.Flight
         /// <summary>The upper stage's own chrome (health tabs, stage chip, BACK TO DESIGN) shows only in ascent focus.</summary>
         public static bool ShowsAscentChrome(FlightHudFocus focus) => focus == FlightHudFocus.Ascent;
 
+        /// <summary>
+        /// The red BACK TO DESIGN is the way out of a finished flight. It ends the flight at a tap, so it stays off
+        /// while any stage is still flying: the ascent (upper-stage burns and the climax coast included) or the
+        /// returning booster. A live flight is left through Pause.
+        /// </summary>
+        public static bool ShowsBackToDesign(bool ascentEnded, bool boosterFlying) => ascentEnded && !boosterFlying;
+
         /// <summary>The landing target's key: the Haven deck at sea, the pad for a return-to-launch-site landing.</summary>
         public static string TargetKey(string mode) => mode == "rtls" ? PadKey : DeckKey;
 

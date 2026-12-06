@@ -10,6 +10,16 @@ namespace Kestrel.Core.Tests
     {
         static RecoveryCraft Craft(string mode, double reserveKg) => new RecoveryCraft { Mode = mode, ReserveKg = reserveKg, DryKg = 25000, Legs = true, LegsKind = "light" };
 
+        /// <summary>Playtest: the red exit sat through the whole upper-stage flight and a tap ended it.</summary>
+        [Test]
+        public void BackToDesign_OnlyOnceNoStageIsFlying()
+        {
+            Assert.That(BoosterHud.ShowsBackToDesign(false, false), Is.False, "upper stage still flying");
+            Assert.That(BoosterHud.ShowsBackToDesign(false, true), Is.False, "both flying");
+            Assert.That(BoosterHud.ShowsBackToDesign(true, true), Is.False, "booster still in the air");
+            Assert.That(BoosterHud.ShowsBackToDesign(true, false), Is.True, "flight over");
+        }
+
         [Test]
         public void FocusFollowsTheCameraTarget()
         {

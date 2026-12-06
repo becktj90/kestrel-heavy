@@ -30,15 +30,34 @@ namespace Kestrel.Core.Flight
         public static bool BlockRecoveryPresent;
 
         /// <summary>
-        /// The player's open landing burn is held (pause menu or a backgrounded app). No watchdog counts that
+        /// The player's open landing burn, or a landing still owed to them, is held (pause menu or a backgrounded app). No watchdog counts that
         /// time, or it would open the report over the Resume button before the touchdown. Resuming starts a
         /// fresh window. RecoveryShow owns it.
         /// </summary>
         public static bool PlayerBurnHeld;
 
-        double armedAt = double.NaN;
+        /// <summary>
+        /// Booster clock of a planned landing being shown after the ascent ended, else NaN. While it keeps
+        /// advancing (and stays inside RecoverySim.MaxTime) the show is alive and the window restarts; a show
+        /// that stops advancing is released like any stuck recovery. RecoveryShow owns it.
+        /// </summary>
+        public static double ShownLandingT = double.NaN;
 
-        public void Reset() => armedAt = double.NaN;
+        /// <summary>Unscaled seconds a shown touchdown (and its score) stays up before the report card may open.</summary>
+        public const float TouchdownHoldSeconds = 4f;
+
+        /// <summary>Unscaled time before which a passed flight's card waits. A deadline, so it can never hold the
+        /// card for good. RecoveryShow owns it.</summary>
+        public static double CardNotBefore = double.NegativeInfinity;
+
+        double armedAt = double.NaN;
+        double seenLandingT = double.NaN;
+
+        public void Reset()
+        {
+            armedAt = double.NaN;
+            seenLandingT = double.NaN;
+        }
 
         /// <summary>
         /// True when recovery has held the report long enough after the ascent ended.
@@ -50,8 +69,14 @@ namespace Kestrel.Core.Flight
         {
             if (cardUp || !ascentOver || !recovering || PlayerBurnHeld)
             {
-                armedAt = double.NaN;
+                Reset();
                 return false;
+            }
+            double shown = ShownLandingT;
+            if (shown < RecoverySim.MaxTime && !(shown <= seenLandingT))
+            {
+                seenLandingT = shown;
+                armedAt = double.NaN;
             }
             if (double.IsNaN(armedAt)) armedAt = unscaledTime;
             return unscaledTime - armedAt >= ReleaseAfterSeconds;
