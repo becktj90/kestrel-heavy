@@ -147,6 +147,8 @@ namespace Kestrel.Core.Physics
         public double departureDv;
         /// <summary>Vacuum thrust over weight (g0) of the first stage with propellant left, at the end of the run. NaN if none.</summary>
         public double departureTW = double.NaN;
+        /// <summary>The stages <see cref="departureDv"/> sums over, in burn order. Read only (Flight.DepartureBurn times the burn from it).</summary>
+        public List<DepartureStage> departureStages;
         /// <summary>First integrator step with geometric altitude &gt;= 100 km. Observational: it does not change the step or the event list.</summary>
         public double? KarmanTime;
         /// <summary>#341: the closed-loop guidance computer steered an upper stage on this run (the part is fitted and the run reached S2).</summary>
@@ -160,6 +162,17 @@ namespace Kestrel.Core.Physics
         /// angle (deg) and lift ratio, thrust acceleration over net gravity (g − vt²/r). Below 1 the stage cannot hold
         /// altitude without pitching up. NaN when the part did not fly.</summary>
         public double guidanceHandoffAltM = double.NaN, guidanceHandoffGammaDeg = double.NaN, guidanceHandoffLiftRatio = double.NaN;
+    }
+
+    /// <summary>One stage's share of the Δv left at the end of a run: the stack's mass at its start, the propellant left to it,
+    /// and its vacuum Isp and thrust.</summary>
+    public readonly struct DepartureStage
+    {
+        public readonly double StackMassKg, PropKg, IspVac, ThrustVacN;
+        public DepartureStage(double stackMassKg, double propKg, double ispVac, double thrustVacN)
+        {
+            StackMassKg = stackMassKg; PropKg = propKg; IspVac = ispVac; ThrustVacN = thrustVacN;
+        }
     }
 
     public static class Headless
@@ -507,7 +520,7 @@ namespace Kestrel.Core.Physics
             return dv;
         }
 
-        void DepartureBudget(out double dv, out double tw)
+        void DepartureBudget(out double dv, out double tw, List<DepartureStage> detail = null)
         {
             dv = 0; tw = double.NaN;
             // #335: net a jettisoned fairing, the same way StageEndMass does: the live mass no longer
@@ -521,6 +534,7 @@ namespace Kestrel.Core.Physics
                 if (!(prop > 1e-6) || !(m0 > prop)) continue;
                 dv += st[i].ispVac * Atmosphere.G0 * Math.Log(m0 / (m0 - prop));
                 if (double.IsNaN(tw)) tw = st[i].thrustVac / (m0 * Atmosphere.G0);
+                detail?.Add(new DepartureStage(m0, prop, st[i].ispVac, st[i].thrustVac));
             }
         }
 
@@ -1145,7 +1159,8 @@ namespace Kestrel.Core.Physics
                 guidanceHandoffAltM = handoffAlt, guidanceHandoffGammaDeg = handoffGamma, guidanceHandoffLiftRatio = handoffLift,
             };
             if (orb.periAlt < 0) result.coastApexAlt = CoastApexAlt();
-            DepartureBudget(out result.departureDv, out result.departureTW);
+            result.departureStages = new List<DepartureStage>();
+            DepartureBudget(out result.departureDv, out result.departureTW, result.departureStages);
             if (o.monitor != null)
             {
                 o.monitor.Finish(maxQ);

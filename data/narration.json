@@ -246,16 +246,16 @@
       "kind": "pass",
       "when": "departure",
       "design": "any",
-      "kid": "She parked {park} with {dvleft} m/s still in the tanks. {stars} on the board.",
-      "eng": "Pass. Parked {park}, {dvleft} m/s left. The {burn} burn needs {dvneed} m/s; it is not flown."
+      "kid": "She made the {burn} burn with {spare} m/s to spare. {stars} on the board.",
+      "eng": "Pass. Parked {park}, then burned {dvneed} m/s for the {burn} burn. {spare} m/s left."
     },
     {
       "id": "narr.pass.depart.2",
       "kind": "pass",
       "when": "departure",
       "design": "any",
-      "kid": "Parked and ready, with {dvleft} m/s left for the {burn} burn. {stars} on the board.",
-      "eng": "Pass. Parked {park}. Δv left {dvleft} m/s against {dvneed} m/s for the {burn} burn, which is not flown."
+      "kid": "Parked, relit and gone. The {burn} burn is done. {stars} on the board.",
+      "eng": "Pass. {dvneed} m/s {burn} burn flown from {park}. Δv left in orbit before it: {dvleft} m/s."
     },
     {
       "id": "narr.miss.1",

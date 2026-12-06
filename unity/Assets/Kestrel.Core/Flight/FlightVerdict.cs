@@ -64,6 +64,7 @@ namespace Kestrel.Core.Flight
                 IdealDv = result.idealDeltaV,
                 DepartureDv = result.departureDv,
                 DepartureTW = result.departureTW,
+                DepartureStages = result.departureStages,
                 C3Km2PerS2 = MissionScore.C3(result.orbit.energy) / 1e6,
                 Margin = required > 1 ? (result.idealDeltaV - required) / required : 0,
             };
