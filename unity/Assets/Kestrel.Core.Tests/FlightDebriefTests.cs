@@ -158,13 +158,23 @@ namespace Kestrel.Core.Tests
                     LandingGrade = "Perfect",
                     ApoKm = 10,
                     GoalKm = 10,
+                    // Skill stars (SkillStars): a Perfect STAGE tap and a Good max-Q with fuel to spare.
+                    Skill = new SkillFlight
+                    {
+                        Stages = new[] { StageTapGrade.Perfect },
+                        MaxQOffered = true,
+                        MaxQ = MaxQGrade.Good,
+                        FinalPropLeft = 0.2,
+                    },
                 };
                 var card = FlightDebrief.Commit(store, mission, facts, NarrationPool.Load(Golden.Root), Minor, HangarData.LoadFromRepo(Golden.Root));
                 Assert.IsTrue(card.Passed);
                 Assert.IsTrue(card.WroteCareer);
                 Assert.IsTrue(card.EconomySettled);
                 Assert.AreEqual(3, card.Stars);
-                Assert.That(card.StarsLine, Is.EqualTo("3 stars."));
+                Assert.That(card.StarsLine, Does.StartWith("3 stars: 2 of 2 skill checks."));
+                Assert.That(card.StarsLine, Does.Contain("Earned · Staging"));
+                Assert.That(card.StarsLine, Does.Contain("Earned · Fuel: 20% to spare."));
                 Assert.That(card.Medals, Does.Contain("gold"));
                 Assert.That(card.Medals, Does.Contain("timing-silver"));
                 Assert.That(card.MedalsLine, Does.Contain("Gold for the landing"));
@@ -284,7 +294,12 @@ namespace Kestrel.Core.Tests
                 var first = FlightDebrief.Commit(store, mission, pass, NarrationPool.Empty, Minor, null);
                 Assert.AreEqual(1, first.Stars);
                 long bank = store.Career.BankMinor;
-                var better = new FlightFacts { Passed = true, EconomyKnown = true, CostMinor = 400, BudgetKc = 50, Margin = 0.05, PeakG = 2, GLimit = 6, Seed = 8, DesignId = "b" };
+                var better = new FlightFacts
+                {
+                    Passed = true, EconomyKnown = true, CostMinor = 400, BudgetKc = 50, Margin = 0.05, PeakG = 2, GLimit = 6, Seed = 8, DesignId = "b",
+                    // Skill stars: every skill check hit with fuel to spare.
+                    Skill = new SkillFlight { Stages = new[] { StageTapGrade.Great }, MaxQOffered = true, MaxQ = MaxQGrade.Perfect, FinalPropLeft = 0.1 },
+                };
                 var second = FlightDebrief.Commit(store, mission, better, NarrationPool.Empty, Minor, null);
                 Assert.IsFalse(second.EconomySettled);
                 Assert.AreEqual(3, second.Stars);

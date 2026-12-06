@@ -12,7 +12,7 @@ namespace Kestrel.Core.Flight
     /// <summary>What the warp policy reads each frame.</summary>
     public struct CoastWarpState
     {
-        /// <summary>Calls open on the HUD (AscentDirector.OpenCount).</summary>
+        /// <summary>Prompts open on the HUD, soft ones included (AscentDirector.PromptCount).</summary>
         public int OpenCalls;
         /// <summary>The camera follows the returning booster (RecoveryShow.SteerCamera).</summary>
         public bool CameraOnBooster;
@@ -159,7 +159,8 @@ namespace Kestrel.Core.Flight
             double prev = Factor;
             Factor = CoastWarp.Factor(new CoastWarpState
             {
-                OpenCalls = dir != null ? dir.OpenCount : 0,
+                // Soft prompts too (STAGE, max-Q): the player must be able to tap them at ×1.
+                OpenCalls = dir != null ? dir.PromptCount : 0,
                 CameraOnBooster = cameraOnBooster,
                 SlowMo = presentationScale != 1,
                 Disabled = Disabled,
@@ -173,13 +174,13 @@ namespace Kestrel.Core.Flight
             while (sim.T < Clock && !sim.Done && steps < cap)
             {
                 int before = sim.Events.Count;
-                int open = dir != null ? dir.OpenCount : 0;
+                int open = dir != null ? dir.PromptCount : 0;
                 flight.Step();
                 steps++;
                 if (checks != null && checks.NoteEvents(sim, before)) MecoThisFrame = true;
                 if (checks != null && checks.StopForBreakup(sim)) break;
                 // Backstop: an event or call the estimate missed ends the warped frame on its own step.
-                if (warped && (sim.Events.Count != before || (dir != null && dir.OpenCount > open))) { Clock = sim.T; break; }
+                if (warped && (sim.Events.Count != before || (dir != null && dir.PromptCount > open))) { Clock = sim.T; break; }
             }
             // A warped frame never banks a debt of sim time to replay later.
             if (warped && Clock > sim.T) Clock = sim.T;
