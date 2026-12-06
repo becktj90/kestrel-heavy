@@ -88,7 +88,9 @@ namespace Kestrel.Core.Flight
             this.throttleMin = double.IsNaN(throttleMin) || throttleMin < 0 ? 0 : throttleMin > 1 ? 1 : throttleMin;
             scaleUp = reduceMotion ? ReducedScale : 1;
             ArmPa = ArmFor(this.qLimPa, lawSet);
-            CanThrottle = this.throttleMin < 0.999;
+            // A design with its own max-Q law flies it (GuidanceProfile, DECISIONS #89): the flight computer has max-Q, so
+            // no prompt. The player's throttle is for the designs without one.
+            CanThrottle = this.throttleMin < 0.999 && !lawSet;
         }
 
         /// <summary>The q (Pa) at which THROTTLE DOWN appears for a design with this limit and law.</summary>
@@ -104,7 +106,8 @@ namespace Kestrel.Core.Flight
         }
 
         public double ArmPa { get; }
-        /// <summary>False when the first stage cannot throttle at all (floor at full): the prompt never opens.</summary>
+        /// <summary>False when the first stage cannot throttle at all (floor at full), or the design flies its own max-Q law:
+        /// the prompt never opens.</summary>
         public bool CanThrottle { get; }
         public MaxQPhase Phase { get; private set; }
         public MaxQGrade Grade { get; private set; }
