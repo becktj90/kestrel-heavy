@@ -2,9 +2,9 @@
 // the same sample the SINK / OFF / TILT instruments read and says the one thing to do next, in the
 // words on the buttons. It never flies anything: the stick is still LandingBurnDirector's.
 //
-// Assisted (default): the autopilot already lands soft on the deck's charted centre, so the coach is
-// about aim. It reads where the stage is heading relative to the moving deck (the offset plus
-// a short look-ahead on the drift) and says TILT toward the deck, or HOLD when on target.
+// Assisted (default): the autopilot already lands soft, but leaves a wind drift off the deck's centre, so
+// the coach is about aim. It reads the point the burn is flying to (RecoverySample.AimM, which only the
+// player's TILT moves) and says TILT toward the deck, or HOLD when on target, with hysteresis between.
 // Manual (Engineer): the burn is the player's, so a hard fall outranks aim: BURN when the stopping
 // distance at full thrust is nearly used up, EASE OFF when hovering high.
 using System;
@@ -35,13 +35,18 @@ namespace Kestrel.Core.Flight
     {
         /// <summary>First seconds of the burn: a one-time tip so a new player knows the autopilot has it and what the buttons add.</summary>
         public const double IntroSec = 2.0;
-        /// <summary>Inside this predicted error the coach says HOLD (a little inside the bullseye, so holding keeps it).</summary>
-        public const double DeadbandM = 1.5;
+        /// <summary>The coach starts saying HOLD once the predicted error is inside this (a little inside the bullseye,
+        /// and about what a held TILT moves in a thumb's reaction time)...</summary>
+        public const double DeadbandM = 1.0;
+        /// <summary>...and keeps saying it until the error is back outside this, so a call never flickers.</summary>
+        public const double LeaveHoldM = 1.8;
+        /// <summary>Assisted: the tip's seconds. Shorter than the Manual one: the whole burn is about ten seconds.</summary>
+        public const double AssistedIntroSec = 0.6;
         /// <summary>Below this height the coach stops steering advice: the legs are about to touch.</summary>
         public const double SteerFloorM = 1.5;
         /// <summary>Manual: call BURN when the sink is faster than full thrust could stop in this share of the height left.</summary>
         public const double BurnShare = 0.5;
-        /// <summary>Manual: the sink the coach settles for near the deck, under the 0.8 m/s the autopilot flies to and far under any leg limit.</summary>
+        /// <summary>Manual: the sink the coach settles for near the deck, a touch over the 1.0 m/s the autopilot flies to and under any leg limit.</summary>
         public const double SettleSinkMps = 1.2;
         /// <summary>Manual: the height by which the coach wants the sink down to <see cref="SettleSinkMps"/>, so the last metres are a gentle settle, not a suicide burn to zero.</summary>
         public const double SettleAltM = 6;
@@ -63,8 +68,8 @@ namespace Kestrel.Core.Flight
         public const string TiltWest = "◀ TILT WEST · STEER FOR THE DECK";
         public const string TiltEast = "TILT EAST ▶ · STEER FOR THE DECK";
 
-        /// <summary>How far ahead the coach looks: offset now plus drift, relative to the deck, over this
-        /// many seconds. A short lead keeps the call steady while the autopilot and the swell both move.</summary>
+        /// <summary>For a sample with no aim point yet: how far ahead the coach looks (offset now plus drift,
+        /// relative to the deck, over this many seconds).</summary>
         public const double LeadSec = 4.0;
 
         /// <summary>The deck's own sideways speed from the swell at body time <paramref name="t"/> (m/s).</summary>
@@ -74,30 +79,35 @@ namespace Kestrel.Core.Flight
             return swellAmpM * MissionRamp.SwellOmega * Math.Cos(t * MissionRamp.SwellOmega);
         }
 
-        /// <summary>Where the stage is heading relative to the moving deck (m, + east of the deck): the offset
+        /// <summary>The predicted touchdown error against the moving deck (m, + east): the point the burn is flying
+        /// to once it has one (<see cref="RecoverySample.HasAim"/>). Without one, where the stage is heading: the offset
         /// the SINK / OFF / TILT line shows, plus the drift relative to the deck over <see cref="LeadSec"/>.</summary>
         public static double AimError(in RecoverySample s, double swellAmpM)
         {
+            if (s.HasAim) return double.IsNaN(s.AimM) || double.IsInfinity(s.AimM) ? 0 : s.AimM;
             double off = s.MissM - LandingBurnDirector.DeckOffsetM(s.T, swellAmpM);
             double rel = s.East - DeckSpeed(s.T, swellAmpM);
             double e = off + LeadSec * rel;
             return double.IsNaN(e) || double.IsInfinity(e) ? 0 : e;
         }
 
-        /// <summary>The coach line for this frame of the burn. <paramref name="burnAge"/> is seconds since the
-        /// Landing phase began. None outside the Landing phase.</summary>
         /// <summary>The coach line for the throttle-limited Manual burn (<see cref="ManualLandingBurn"/>): BRAKING while
         /// the autopilot slows the fall, then the Manual calls, with the tip timed from the hand-over. Assisted and
         /// Auto ignore <paramref name="manual"/>.</summary>
-        public static LandingCoachHint Hint(in RecoverySample s, in RecoveryCraft craft, double swellAmpM, LandingBurnAssist assist, double burnAge, ManualLandingBurn manual)
+        public static LandingCoachHint Hint(in RecoverySample s, in RecoveryCraft craft, double swellAmpM, LandingBurnAssist assist, double burnAge, ManualLandingBurn manual,
+            LandingCoachCue previous = LandingCoachCue.None)
         {
-            if (manual == null || assist != LandingBurnAssist.Manual) return Hint(s, craft, swellAmpM, assist, burnAge);
+            if (manual == null || assist != LandingBurnAssist.Manual) return Hint(s, craft, swellAmpM, assist, burnAge, previous);
             if (s.Phase != RecoveryPhase.Landing) return new LandingCoachHint(LandingCoachCue.None, "", false, 0);
             if (!manual.HandedOver) return new LandingCoachHint(LandingCoachCue.Braking, Braking, false, AimError(s, swellAmpM));
-            return Hint(s, craft, swellAmpM, assist, s.T - manual.HandoverT);
+            return Hint(s, craft, swellAmpM, assist, s.T - manual.HandoverT, previous);
         }
 
-        public static LandingCoachHint Hint(in RecoverySample s, in RecoveryCraft craft, double swellAmpM, LandingBurnAssist assist, double burnAge)
+        /// <summary>The coach line for this frame of the burn. <paramref name="burnAge"/> is seconds since the
+        /// Landing phase began. None outside the Landing phase. <paramref name="previous"/> is the cue shown last frame: HOLD is entered inside
+        /// <see cref="DeadbandM"/> and left only past <see cref="LeaveHoldM"/>.</summary>
+        public static LandingCoachHint Hint(in RecoverySample s, in RecoveryCraft craft, double swellAmpM, LandingBurnAssist assist, double burnAge,
+            LandingCoachCue previous = LandingCoachCue.None)
         {
             if (s.Phase != RecoveryPhase.Landing || assist == LandingBurnAssist.Auto)
                 return new LandingCoachHint(LandingCoachCue.None, "", false, 0);
@@ -114,10 +124,13 @@ namespace Kestrel.Core.Flight
                 if (ease || (s.Sink < EaseOffSinkMps && s.Alt > EaseOffAboveM))
                     return new LandingCoachHint(LandingCoachCue.EaseOff, EaseOff, false, aim);
             }
-            if (burnAge >= 0 && burnAge < IntroSec)
+            if (burnAge >= 0 && burnAge < (assist == LandingBurnAssist.Manual ? IntroSec : AssistedIntroSec))
                 return new LandingCoachHint(LandingCoachCue.Intro, assist == LandingBurnAssist.Manual ? IntroManual : IntroAssisted, false, aim);
-            if (s.Alt < SteerFloorM || Math.Abs(aim) <= DeadbandM)
+            double band = previous == LandingCoachCue.OnTarget ? LeaveHoldM : DeadbandM;
+            if (Math.Abs(aim) <= band)
                 return new LandingCoachHint(LandingCoachCue.OnTarget, Hold, false, aim);
+            // The legs are about to touch: too late to steer, and not on target either.
+            if (s.Alt < SteerFloorM) return new LandingCoachHint(LandingCoachCue.None, "", false, aim);
             // Positive aim error: touching down east of the deck, so steer west (TILT ◀), and vice versa.
             return aim > 0
                 ? new LandingCoachHint(LandingCoachCue.TiltLeft, TiltWest, false, aim)

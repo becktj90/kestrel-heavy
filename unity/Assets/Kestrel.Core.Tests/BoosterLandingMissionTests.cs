@@ -199,8 +199,19 @@ namespace Kestrel.Core.Tests
             return false;
         }
 
+        /// <summary>KH-6's live separation hand-over (seed 1, board starter), for the landing-feel tests.</summary>
+        internal static (Design design, double down, double alt, double speed, double pitch) LiveHandOver(int index, ulong seed)
+        {
+            var t = new BoosterLandingMissionTests();
+            t.Load();
+            var run = t.Play(index, seed);
+            RecoveryLog.Clear();
+            return (run.Design, run.SepDown, run.SepAltM, run.SepShotSpeed, run.SepPitch);
+        }
+
         sealed class Run
         {
+            public double SepDown, SepAltM, SepShotSpeed, SepPitch;
             public string Mission;
             public Design Design;
             public BoosterLanding Landing;
@@ -247,6 +258,7 @@ namespace Kestrel.Core.Tests
 
             var run = new Run { Mission = "KH-" + index + " s" + seed, Design = design };
             run.Landing = BoosterLanding.Arm(catalog, design);
+            double prevShotDown = 0, prevShotAlt = 0, prevShotSpeed = 0, prevShotPitch = 0;
             double clock = 0, prevDown = 0, prevAlt = 0, attitude = 90, down = 0, alt = 0, speed = 0;
             bool hasAttitude = false, running = true;
             int frames = 0;
@@ -291,6 +303,12 @@ namespace Kestrel.Core.Tests
                         run.SeparatedAt = sim.T;
                         run.SepSpeed = speed;
                         run.SepAlt = alt;
+                        run.SepDown = prevShotDown; run.SepAltM = prevShotAlt; run.SepShotSpeed = prevShotSpeed; run.SepPitch = prevShotPitch;
+                    }
+                    else if (sim.StageIdx == run.Landing.CoreSerial && hasAttitude)
+                    {
+                        // Watch hands the landing the last state seen with the core still on the stack.
+                        prevShotDown = down; prevShotAlt = alt; prevShotSpeed = speed; prevShotPitch = attitude;
                     }
                 }
                 else if (run.Landing.Started && !run.Landing.Touched)
