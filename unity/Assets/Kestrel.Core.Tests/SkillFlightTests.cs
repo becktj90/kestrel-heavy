@@ -350,6 +350,31 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
+        public void MaxQ_ReleasedBeforeThePeak_AndHeldAgainAfter_IsNotPerfect()
+        {
+            bool released = false;
+            var m = Run(50000, (c, t) =>
+            {
+                if (c.Phase == MaxQPhase.Rising && !c.Down && double.IsNaN(c.DownT)) return true;   // down early
+                if (c.Phase == MaxQPhase.Rising && c.Down && !released) { released = true; return true; } // up before the peak
+                if (c.Phase == MaxQPhase.Rising && !c.Down && released && t > c.PeakT + MaxQCall.DownGraceS + 0.5 && c.PeakT < t - 1) return true; // down after
+                if (c.Phase == MaxQPhase.Through && c.Down) return true;
+                return false;
+            });
+            Assert.AreNotEqual(MaxQGrade.Perfect, m.Grade);
+            Assert.AreNotEqual(MaxQGrade.Good, m.Grade);
+        }
+
+        [Test]
+        public void FuelCheck_ReadsThePropellantAtTheActualCutoff()
+        {
+            var d = AscentDirector.Start(new AscentVehicle { Stages = 1 }, null, null, false, false, false);
+            d.Advance(new AscentSample { T = 100, AltM = 150000, SpeedMps = 7000, Thrusting = true, PropFraction = 0.08 }, 0.2);
+            d.NoteFinal(new AscentSample { T = 100.2, AltM = 150500, SpeedMps = 7010, Thrusting = true, PropFraction = 0.04 });
+            Assert.AreEqual(0.04, d.Skill().FinalPropLeft, 1e-12, "the cutoff step's 4%, not the 8% a step earlier");
+        }
+
+        [Test]
         public void MaxQ_SkipDeclines_WithoutAGrade()
         {
             var m = Armed();

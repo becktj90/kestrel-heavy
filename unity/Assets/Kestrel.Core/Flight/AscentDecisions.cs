@@ -900,6 +900,15 @@ namespace Kestrel.Core.Flight
             finalPropLeft = s.StageIndex < vehicle.Stages && !double.IsNaN(lastThrustProp) ? lastThrustProp : 0;
         }
 
+        /// <summary>The flight's last state when it ended on a step the director was not advanced on (the sim stopped at the
+        /// energy cutoff). Records the top stage's propellant at that cutoff for the fuel check; changes nothing else.</summary>
+        public void NoteFinal(in AscentSample s)
+        {
+            if (!double.IsNaN(finalPropLeft) || lost) return;
+            if (!s.Thrusting && !wasThrusting) return;
+            finalPropLeft = !double.IsNaN(s.PropFraction) ? s.PropFraction : lastThrustProp;
+        }
+
         /// <summary>What the player did, for the skill stars (SkillStars). Safe to call at any time; the card reads it at the end.</summary>
         public SkillFlight Skill()
         {
@@ -918,8 +927,7 @@ namespace Kestrel.Core.Flight
                 }
                 stages.Add(c.Phase == Phase.Done ? c.StageGrade : StageTapGrade.Auto);
             }
-            // The run can end on the cutoff step itself (the sim stops before the director sees the engine off): the top
-            // stage's last thrusting reading is then its propellant at cutoff.
+            // Fallback when the run stopped without NoteFinal (a caller stepping the sim itself): the last thrusting reading.
             double fuel = !double.IsNaN(finalPropLeft) ? finalPropLeft : wasThrusting ? lastThrustProp : double.NaN;
             return new SkillFlight
             {

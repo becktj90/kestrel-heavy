@@ -223,7 +223,9 @@ namespace Kestrel.Core.Flight
             if (Phase == MaxQPhase.Rising)
             {
                 Down = !Down;
-                if (Down && double.IsNaN(DownT)) DownT = lastT;
+                // DownT is the start of the CURRENT hold: let go and grab it again after the peak and the grade sees the
+                // later hold, not the first tap (no Perfect for flying full throttle through the peak).
+                if (Down) DownT = lastT;
                 if (!Down) earlyUp = true;
                 Serial++;
                 return true;

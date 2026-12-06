@@ -51,6 +51,9 @@ namespace Kestrel.Core.Flight
                 Director.Advance(Sample(), dt);
                 Apply();
             }
+            // The flight ended on this step (energy cutoff): the director is not advanced, but the skill stars' fuel check
+            // reads the propellant at the actual cutoff state (AscentDirector.NoteFinal).
+            else if (Director != null) Director.NoteFinal(Sample());
             // #314: the played checks, in the pad's order (tick, director, checks). The batch leaves them off.
             if (Checks != null)
             {
