@@ -42,8 +42,10 @@ namespace Kestrel.Slice
             if (pass)
             {
                 root.AddToClassList(UiIds.ReportPassClass);
-                scroll.Add(Line(UiIds.ReportHero, HeroText, 26, FontStyle.Bold, ReportCardChrome.Win));
+                bool finale = NextMission.IsFinale(true);
+                scroll.Add(Line(UiIds.ReportHero, finale ? ReportRoutes.FinaleHero : HeroText, 26, FontStyle.Bold, ReportCardChrome.Win));
                 scroll.Add(StarRow(debriefSafe.Stars));
+                if (finale) scroll.Add(Line("report-finale", ReportRoutes.FinaleLine(FinaleMissionCount()), 18, FontStyle.Bold, ReportCardChrome.Cream));
                 if (!string.IsNullOrEmpty(debriefSafe.KcHeadline))
                     scroll.Add(Line(UiIds.ReportKcHeadline, debriefSafe.KcHeadline, 20, FontStyle.Bold, ReportCardChrome.Sun));
                 // Key-moment haptic (G3): pass / rewards card show. HangarNative respects kh.hangar.haptics.
@@ -106,6 +108,12 @@ namespace Kestrel.Slice
         }
 
         public const string HeroText = "MISSION COMPLETE";
+
+        static int FinaleMissionCount()
+        {
+            try { var c = Kestrel.Game.Shell.ScreenStub.LoadCampaign(); return c != null ? c.Missions.Count : 0; }
+            catch (Exception) { return 0; }
+        }
         public const int MaxStars = 3;
 
         /// <summary>The pass card: a debrief that passed, with no failure event.</summary>

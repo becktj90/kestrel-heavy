@@ -44,6 +44,24 @@ namespace Kestrel.Core.Flight
             return next.Index > System.Math.Max(0, cleared) + 1;
         }
 
+        public const string FinaleHero = "CAMPAIGN COMPLETE";
+        public const string FinaleHomeTip = "Campaign complete. Exit to Home.";
+
+        /// <summary>The closing line of the finale card (playtest 2026-12-05: KH-20 showed two "Missions" buttons).</summary>
+        public static string FinaleLine(int missions) =>
+            "All " + (missions > 0 ? missions.ToString(System.Globalization.CultureInfo.InvariantCulture) : "the") + " missions flown. The Moon is behind you.";
+
+        /// <summary>
+        /// True on the pass card of the last campaign mission. Nothing comes after it, so the card gets a short
+        /// campaign-complete beat with one primary exit (Home) instead of a Next that can only say "Missions".
+        /// </summary>
+        public static bool IsFinale(Campaign campaign, MissionContext ctx, bool passed)
+        {
+            if (!passed || ctx == null || campaign == null || ctx.Mode != MissionMode.Campaign) return false;
+            var mission = campaign.ById(ctx.MissionId);
+            return mission != null && campaign.Mission(mission.Index + 1) == null;
+        }
+
         public static string NextLabelFor(Campaign campaign, MissionContext ctx, int cleared, bool passed) =>
             NextLandsOnList(campaign, ctx, cleared, passed) ? NextLockedLabel : NextLabel;
 
