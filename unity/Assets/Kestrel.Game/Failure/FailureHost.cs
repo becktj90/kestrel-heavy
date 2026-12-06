@@ -219,6 +219,23 @@ namespace Kestrel.Game.Failure
 
         bool CardIsUp() => Card != null || (ui != null && ui.Q(ReportView.RootName) != null);
 
+        /// <summary>
+        /// SliceApp's FlightUiWatchdog: the flight is over, nothing the player can tap is on screen and this flight's
+        /// card never opened. Open it now, the same card ShowCard builds. True when a card is up afterwards.
+        /// </summary>
+        public bool RequestCard()
+        {
+            // A card built but never attached (Present threw after ReportView.Build) still read as "up" here.
+            if (Card != null && Card.panel == null) Card = null;
+            if (CardIsUp()) return true;
+            if (flight == null || flight.Result == null) return false;
+            cardPending = false;
+            if (failure == null && flight.Result.failure != null) failure = flight.Result.failure;
+            try { ShowCard(); }
+            catch (System.Exception e) { Debug.LogWarning("[Kestrel] watchdog card: " + e.Message); }
+            return CardIsUp();
+        }
+
         /// <summary>ShowCard never landed a card after the latch fired — try again.</summary>
         void RetryShowCard()
         {
