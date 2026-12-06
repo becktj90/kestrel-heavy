@@ -75,14 +75,15 @@ namespace Kestrel.Slice
         /// True when the button may be offered: the flight is running, nothing is waiting on the player, and a
         /// next event exists. Not while held, not in a cinematic slow-mo, not after a failure.
         /// </summary>
-        public bool SkipAvailable => Running && Sim != null && !Sim.Done && !Lost && !Held
+        public bool SkipAvailable => BurnPlaying || (Running && Sim != null && !Sim.Done && !Lost && !Held
             && Kestrel.Kit.CinematicEvents.PresentationScale == 1
             && NextSkipTarget != StageSkipTarget.None
-            && (Decisions == null || Decisions.OpenCount == 0);
+            && (Decisions == null || Decisions.OpenCount == 0));
 
         /// <summary>Start skipping to the next flight event. No-op when <see cref="SkipAvailable"/> is false.</summary>
         public void StartSkip()
         {
+            if (BurnPlaying) { SkipBurn(); return; }
             if (!SkipAvailable) return;
             skipping = true;
             skipTarget = NextSkipTarget;
@@ -110,6 +111,53 @@ namespace Kestrel.Slice
             SkipReached = reached;
         }
         public SimResult Result { get; private set; }
+
+        // ---- The transfer / departure burn (GTO and C3 missions) ----
+        /// <summary>
+        /// After a departure mission parks: a few seconds of the precomputed DepartureBurn, between the end of the flight
+        /// (and of the booster's landing) and the result card. <see cref="Result"/> is already final; nothing here steps the sim.
+        /// </summary>
+        public readonly DepartureBurnShow Departure = new DepartureBurnShow();
+        /// <summary>True while the burn is on screen.</summary>
+        public bool BurnPlaying => Departure.Playing;
+        /// <summary>True while the result card must wait for the burn (waiting for the booster, or playing).</summary>
+        public bool ReportHeld => Departure.HoldsReport;
+        CampaignMission departureRow;
+
+        /// <summary>The skip button during the burn: jump to the end state and on to the results.</summary>
+        public void SkipBurn()
+        {
+            if (Departure.Skip()) ShowBurn();
+        }
+
+        void PublishResult()
+        {
+            Result = pending;
+            try
+            {
+                var burn = ClimaxEnabled ? DepartureBurn.For(departureRow, Result) : null;
+                Departure.Arm(burn, ReduceMotionOverride ?? Comfort.ReduceMotion);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                Departure.Reset();
+            }
+        }
+
+        void StepDeparture(float frame, float unscaled)
+        {
+            Departure.Tick(Math.Max(frame, unscaled), RecoveryLog.Active);
+            if (Departure.Phase != DepartureShowPhase.Waiting) ShowBurn();
+        }
+
+        void ShowBurn()
+        {
+            ThrustFraction = Departure.Throttle;
+            if (Plume != null) Plume.Apply(ThrustFraction, AmbientPressure, Speed);
+            PublishAudio();
+        }
+
         /// <summary>
         /// The climax after a clean final cutoff (Kestrel.Core.Flight.OrbitCoast): the propagated coast to the apex or along
         /// the orbit, time-warped into 3-5 s with an "Orbit!"/"Apogee!" callout. While it plays the flight is still Running
@@ -247,6 +295,8 @@ namespace Kestrel.Slice
             CinematicSink.VehicleRadiusM = Kestrel.Kit.FlightSinkMath.VehicleRadiusM(WidestDiameterM(d));
             Running = true;
             Held = false; // a new ascent must not inherit a pause Hold (frozen hop, no report)
+            departureRow = GameSession.IsTestFlight ? null : aimed;
+            Departure.Reset();
             clock = 0; Meco = false; Result = null; pending = null; Coast = null; coastOver = false; CoastWall = 0; CoastEnd = null; coastArmedAt = double.NaN; coastWatchAt = double.NaN; coastWatch = 0; OriginX = OriginY = 0; Rebases = 0; prevX = prevY = 0;
             skipping = false; skipTarget = StageSkipTarget.None; SkipAdvancedSimS = 0; SkipStop = StageSkipStop.None; SkipReached = StageSkipTarget.None;
             AttitudeDeg = 90f; HasAttitude = false;
@@ -313,6 +363,8 @@ namespace Kestrel.Slice
         /// <paramref name="unscaled"/> (climax wall clock). Same path as <see cref="Update"/>.</summary>
         public void Advance(float frame, float unscaled)
         {
+            // The burn plays after Running has dropped; like the coast it runs on the wall clock and ignores Hold.
+            if (Departure.HoldsReport) StepDeparture(frame, unscaled);
             if (!Running || Sim == null) return;
             // Climax coast is wall-clock spectacle (#431 / #472): it must advance even while Held/paused.
             // Pause used to early-return before StepCoast, freezing Orbit!/Apogee! forever with no report card
@@ -381,7 +433,7 @@ namespace Kestrel.Slice
                     return;
                 }
                 Running = false;
-                Result = pending;
+                PublishResult();
                 // Liftoff first: a skip that crosses liftoff and an early failure in one frame must not
                 // let the later Liftoff announcement interrupt Vehicle lost (Lost then cannot retry).
                 AnnounceLiftoff();
@@ -453,7 +505,7 @@ namespace Kestrel.Slice
             coastOver = true;
             if (CoastEnd == null) CoastEnd = how;
             Running = false;
-            if (Result == null) Result = pending;
+            if (Result == null) PublishResult();
         }
 
         static bool TappedToSkip()
@@ -548,6 +600,8 @@ namespace Kestrel.Slice
         /// </summary>
         public void EnsureReportReady(double unscaledTime)
         {
+            // A burn nobody ticks must not hold the card. Pumped PlayMode advances it in Advance(), like the coast.
+            if (!CaptureClock) Departure.Watch(unscaledTime, RecoveryLog.Active);
             if (Coasting)
             {
                 // Pumped PlayMode (CaptureClock) advances CoastWall in Advance(); wall clock does not track it.
@@ -587,7 +641,7 @@ namespace Kestrel.Slice
             if (pending == null) pending = directed != null ? directed.Finish() : Sim.Finish();
             coastOver = true;
             Running = false;
-            Result = pending;
+            PublishResult();
         }
 
         /// <summary>
@@ -600,6 +654,7 @@ namespace Kestrel.Slice
         {
             Running = false; Held = false;
             Result = null; Meco = false; mecoSent = false; seenEvents = 0;
+            Departure.Reset(); departureRow = null;
             coastArmedAt = double.NaN; coastWatchAt = double.NaN; coastWatch = 0; Coast = null; coastOver = true; CoastEnd = "reset";
             skipping = false; skipTarget = StageSkipTarget.None; SkipAdvancedSimS = 0; SkipStop = StageSkipStop.None; SkipReached = StageSkipTarget.None;
             Sim = null; directed = null; checks = null;

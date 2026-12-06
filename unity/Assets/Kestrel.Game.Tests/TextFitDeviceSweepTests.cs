@@ -269,7 +269,7 @@ namespace Kestrel.Game.Tests
         }
 
         /// <summary>Playthrough 2026-11-11, the new card strings at 335 and the web landscape panel: the departure pass
-        /// card ("Parked in a 197 × 203 km orbit with 4176 m/s left…", KH-18's real winner numbers, the widest) with its
+        /// card ("Departure burn … C3 -0.4 km²/s², on its departure path…", KH-18's real winner numbers, the widest) with its
         /// narration, the engine-out engineer line, and the Starter-screen lost-booster tip.</summary>
         [Test]
         public void PlaythroughCardLinesFitAt335AndWebLandscape()
@@ -280,14 +280,18 @@ namespace Kestrel.Game.Tests
             var facts = new FlightFacts { Passed = true, ApoKm = 203, Seed = 1 };
             // Parked: the sim is still in LEO. Passing the target C3 here would mark ReachedDirectly and drop Parked
             // (DepartureCardTests uses a far-short C3 for the same reason).
-            facts.FillDeparture(row, 203000, 197000, new GoalCheck { DepartureDv = 4176, DepartureTW = 0.9, C3Km2PerS2 = -60 });
+            facts.FillDeparture(row, 203000, 197000, new GoalCheck
+            {
+                DepartureDv = 4176, DepartureTW = 0.9, C3Km2PerS2 = -60,
+                DepartureStages = new[] { new Kestrel.Core.Physics.DepartureStage(30000, 18400, 450, 180000) },
+            });
             Assert.IsTrue(facts.Parked, "KH-18 departs from parking");
             string numbers = FlightDebrief.NumberLine(null, facts, true);
-            StringAssert.StartsWith("Parked in a 197 × 203 km orbit with 4176 m/s left.", numbers);
+            StringAssert.StartsWith("Departure burn ", numbers);
             var pass = ReportTests.PassDebrief();
             pass.Numbers = numbers;
-            pass.NarratorKid = FlightDebrief.Fill("She parked {park} with {dvleft} m/s still in the tanks. {stars} on the board.", null, facts, null);
-            pass.NarratorEng = FlightDebrief.Fill("Pass. Parked {park}. Δv left {dvleft} m/s against {dvneed} m/s for the {burn} burn, which is not flown.", null, facts, null);
+            pass.NarratorKid = FlightDebrief.Fill("She made the {burn} burn with {spare} m/s to spare. {stars} on the board.", null, facts, null);
+            pass.NarratorEng = FlightDebrief.Fill("Pass. {dvneed} m/s {burn} burn flown from {park}. Δv left in orbit before it: {dvleft} m/s.", null, facts, null);
 
             var hit = new FailureHit { on = true, kind = FailureKind.EngineOut, cause = 0, value = 1, limit = 27, engine = 2, stage = 0 };
             var engineOut = FailureModel.Explain(hit, 63.4, 0);

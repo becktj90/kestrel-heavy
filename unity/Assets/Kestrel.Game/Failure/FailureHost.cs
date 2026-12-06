@@ -198,6 +198,9 @@ namespace Kestrel.Game.Failure
             // the latch is not consumed while the recovery is still running.
             // The watchdog above is what stops that wait from lasting forever.
             if (failed && RecoveryLog.Active) return;
+            // A GTO or C3 flight's card also waits for the transfer / departure burn on screen (FlightDriver.Departure).
+            // Only a flight with no ascent failure has one, so a loss still opens at once.
+            if (flight.ReportHeld) return;
             if (!latch.TryOpen(result, failed, flight.Running, RecoveryLog.Active))
             {
                 if (latch.Reported && !CardIsUp() && !RecoveryLog.Active && !flight.Running)
