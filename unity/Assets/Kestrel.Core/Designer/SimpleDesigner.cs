@@ -3,7 +3,8 @@
 // one-tap fix and the delta chips all read StarterRocket, which builds the real design with HangarEditor ops and
 // judges it with the launch predictor (StarterVerdict: ReferenceAscent.Flight, the live pad's director and checks,
 // and the result card's gates). So a YES is the same flight the pad flies, and LAUNCH is off while it reads NO.
-// Stars come from MissionScore.Stars, the one star rule the result card and the batch use.
+// Stars come from SkillStars (#595), the one star rule: the meter marks the design ceiling (SkillStars.DesignCeiling),
+// the most a design can earn before any skill; the flight's skill checks decide how many of them the player gets.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -40,7 +41,7 @@ namespace Kestrel.Core.Designer
         public double Fill, Target, StarLo, StarHi;
         /// <summary>Reach and need, m/s (NaN when the readout cannot compute).</summary>
         public double Reach = double.NaN, Need = double.NaN, Spare = double.NaN, LiftoffPush = double.NaN;
-        /// <summary>Stars this design would earn on a clean flight (0 when NO), from MissionScore.Stars.</summary>
+        /// <summary>Stars this design would earn on a clean flight (0 when NO), the design ceiling from SkillStars.DesignCeiling.</summary>
         public int Stars;
         /// <summary>LAUNCH is on only on a YES.</summary>
         public bool LaunchOn => State == SimpleMeterState.Yes;
@@ -193,7 +194,7 @@ namespace Kestrel.Core.Designer
                 o.Verdict = pct >= 1 ? "YES · " + pct.ToString(CultureInfo.InvariantCulture) + "% spare" : "YES · just makes it";
                 o.Stars = PredictStars(r, v);
                 o.Legend = ReachLegend(o);
-                o.StarLine = Stars(o.Stars) + (o.Stars < 3 ? "  ·  " + StarTarget() : "");
+                o.StarLine = "Up to " + Stars(o.Stars) + (o.Stars < 3 ? "  ·  " + StarTarget() : "");
                 return o;
             }
             o.State = SimpleMeterState.No;
@@ -212,8 +213,8 @@ namespace Kestrel.Core.Designer
             o.Spare = chk.Required > 1 ? chk.DeltaV / chk.Required - 1 : double.NaN;
             o.Target = 1 / BarSpan;
             o.Fill = chk.Required > 1 && !double.IsNaN(chk.DeltaV) ? Clamp01(chk.DeltaV / (chk.Required * BarSpan)) : 0;
-            o.StarLo = Clamp01((1 + MissionScore.StarMarginMin) / BarSpan);
-            o.StarHi = Clamp01((1 + MissionScore.StarMarginMax) / BarSpan);
+            // Stars no longer depend on delta-v margin (SkillStars), so the bar carries no star band; the star line says it.
+            o.StarLo = o.StarHi = 0;
         }
 
         static double Clamp01(double v) => double.IsNaN(v) ? 0 : Math.Max(0, Math.Min(1, v));
@@ -274,28 +275,23 @@ namespace Kestrel.Core.Designer
             return n == 1 ? "one" : n.ToString(CultureInfo.InvariantCulture);
         }
 
-        // ---- stars (one source: MissionScore.Stars) ----
+        // ---- stars (one source: SkillStars) ----
 
-        /// <summary>The stars a clean flight of this design earns, by the result card's rule (MissionScore.Stars) on the
-        /// predictor's flight: its delta-v margin, the price against the budget, its peak g, and the predicted landing.</summary>
+        /// <summary>The most stars this design can earn (SkillStars.DesignCeiling): 3 with the fuel target to spare (or on a
+        /// hop), else 2. The flight's skill checks (stage taps, max-Q throttle, calls, landing) decide the rest.</summary>
         public static int PredictStars(StarterRocket r, StarterVerdict v)
         {
-            if (r == null || v == null || !(v.Passes || v.Chance)) return 0;
+            if (r == null || v == null) return 0;
             var m = r.Mission;
-            if (m == null) return 1;
-            var d = r.BuildDesign();
-            double req = m.RequiredDeltaV();
-            double margin = req > 1 && !double.IsNaN(v.IdealDv) ? (v.IdealDv - req) / req : 0;
-            double cost = StarterManufacturing.CostKc(r.Catalog, d);
-            double gLimit = FlightBatch.GLimit(r.Catalog, Design.FromJson(d), m);
-            return MissionScore.Stars(true, margin, cost, m.BudgetKc, m.LandingRequired, MissionScore.IsPerfect(v.LandingGrade), v.MaxG, gLimit);
+            bool hop = m != null && m.TargetKind == "apogee";
+            return SkillStars.DesignCeiling(v.Passes || v.Chance, v.FuelSpare, hop);
         }
 
         public static string Stars(int n) => n <= 0 ? "" : new string('★', Math.Min(3, n)) + new string('☆', Math.Max(0, 3 - n));
 
-        /// <summary>The next star target on the bar, from the same constants MissionScore.Stars reads.</summary>
+        /// <summary>The fuel target for the third star, from the constant the result card reads (SkillStars.FuelSpareTarget).</summary>
         public static string StarTarget()
-            => "★★ at " + Pct(MissionScore.StarMarginMin) + "–" + Pct(MissionScore.StarMarginMax) + " spare";
+            => "★★★ with " + Pct(SkillStars.FuelSpareTarget) + " fuel to spare";
 
         static string Pct(double f) => Math.Round(f * 100).ToString(CultureInfo.InvariantCulture) + "%";
 

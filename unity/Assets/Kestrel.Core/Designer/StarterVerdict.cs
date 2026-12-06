@@ -60,6 +60,9 @@ namespace Kestrel.Core.Designer
         /// <summary>The predictor flight's rocket-equation delta-v and peak g (NaN without a flight). The Simple designer
         /// meter scores stars from these with <see cref="MissionScore.Stars"/>, as the result card does.</summary>
         public double IdealDv = double.NaN, MaxG = double.NaN;
+        /// <summary>Top-stage propellant left at cutoff (share), from the flight's skill record; NaN for a hop or a flight
+        /// that never measured it. SkillStars.DesignCeiling reads it for the designer's star ceiling.</summary>
+        public double FuelSpare = double.NaN;
 
         /// <summary>This verdict as the one verdict source (<see cref="FlightVerdict"/>).</summary>
         /// <summary>The predictor flight ended on a seeded random event (bad mixture, engine-out): not certain either way.</summary>
@@ -227,6 +230,8 @@ namespace Kestrel.Core.Designer
             var sim = flight.Finish();
             ReferenceAscent.Store(key, sim);
             Verdict = StarterVerdict.Judge(catalog, design, mission, sim, fits);
+            var skill = flight.Director != null ? flight.Director.Skill() : null;
+            Verdict.FuelSpare = mission != null && mission.TargetKind == "apogee" || skill == null ? double.NaN : skill.FinalPropLeft;
             FlightVerdict.Remember(key, Verdict.AsFlightVerdict());
             return true;
         }

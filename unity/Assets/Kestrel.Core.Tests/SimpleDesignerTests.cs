@@ -1,7 +1,7 @@
 // Simple designer v2 (kh-redesign PROPOSAL.md): the "WILL IT MAKE ORBIT?" meter is the launch predictor, so its YES
 // must agree with an independent run of the same flight (ReferenceAscent.Flight) judged by the result card's gates
 // (LivePadLoop.Passes) on every mission and across the Simple grid (main engine x stages x tank). Plus: every mission's
-// default passes, stars come from MissionScore.Stars, old saves map, Wren < Kestrel < Condor in push, and the layout
+// default passes, stars are SkillStars.DesignCeiling, old saves map, Wren < Kestrel < Condor in push, and the layout
 // keeps its big buttons fixed and apart on the smallest and largest portrait iPhones.
 using System;
 using System.Collections.Generic;
@@ -84,7 +84,7 @@ namespace Kestrel.Core.Tests
                 var o = SimpleDesigner.Read(r, true);
                 Assert.IsTrue(o.LaunchOn, m.Id + ": the default design passes (" + o.Verdict + " " + o.Legend + ")");
                 Assert.GreaterOrEqual(o.Stars, 1, m.Id);
-                Assert.AreEqual(SimpleDesigner.PredictStars(r, r.Verdict()), o.Stars, m.Id + ": stars come from MissionScore.Stars");
+                Assert.AreEqual(SimpleDesigner.PredictStars(r, r.Verdict()), o.Stars, m.Id + ": stars come from SkillStars.DesignCeiling");
             }
             Assert.IsEmpty(bad, string.Join("\n", bad));
         }
@@ -221,12 +221,24 @@ namespace Kestrel.Core.Tests
         }
 
         [Test]
-        public void Stars_FollowMissionScore()
+        public void Stars_FollowSkillStars()
         {
-            StringAssert.Contains("2%", SimpleDesigner.StarTarget());
-            StringAssert.Contains("10%", SimpleDesigner.StarTarget());
+            StringAssert.Contains("5%", SimpleDesigner.StarTarget());
             Assert.AreEqual("★★☆", SimpleDesigner.Stars(2));
             Assert.AreEqual("", SimpleDesigner.Stars(0));
+            Assert.AreEqual(0, SkillStars.DesignCeiling(false, 0.5));
+            Assert.AreEqual(3, SkillStars.DesignCeiling(true, SkillStars.FuelSpareTarget));
+            Assert.AreEqual(2, SkillStars.DesignCeiling(true, SkillStars.FuelSpareTarget - 0.01));
+            Assert.AreEqual(3, SkillStars.DesignCeiling(true, 0.0, true), "a hop has no fuel check");
+            // The meter's number on every default is the ceiling of the predictor flight's own fuel left.
+            foreach (var m in StarterFixture.Campaign.Missions)
+            {
+                var r = StarterFixture.Rocket(m.Id);
+                var v = r.Verdict();
+                Assert.IsTrue(v.Passes || v.Chance, m.Id);
+                Assert.AreEqual(SkillStars.DesignCeiling(true, v.FuelSpare, m.TargetKind == "apogee"), SimpleDesigner.Read(r, true).Stars, m.Id);
+                Assert.IsTrue(v.FuelSpare >= 0 || double.IsNaN(v.FuelSpare), m.Id + " fuel left " + v.FuelSpare);
+            }
         }
 
         // ---- layout ----
