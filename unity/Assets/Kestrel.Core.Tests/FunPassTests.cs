@@ -110,6 +110,141 @@ namespace Kestrel.Core.Tests
             Assert.IsFalse(skipped.Skill().LiftoffOffered);
         }
 
+        // ---------------- the transfer / departure burn: CUT OFF ----------------
+
+        static DepartureBurn Gto(double available) => DepartureBurn.Compute("ellipse", 35786, 0, 200e3, available, 1.0, null);
+
+        static DepartureBurnShow Burning(DepartureBurn burn)
+        {
+            var show = new DepartureBurnShow();
+            show.Arm(burn, false);
+            show.Tick(0.05, false);
+            Run(show, DepartureBurnShow.IgnitionSeconds);
+            return show;
+        }
+
+        static void Run(DepartureBurnShow show, double seconds)
+        {
+            for (double t = 0; t < seconds - 1e-9; t += 0.05) show.Tick(0.05, false);
+        }
+
+        [Test]
+        public void Burn_HandsOff_GuidanceCutsOffOnTarget_SameEndStateAsBefore()
+        {
+            var burn = Gto(3000);
+            var show = Burning(burn);
+            Assert.IsTrue(show.CutoffOpen);
+            Assert.IsTrue(show.SkillOffered);
+            Run(show, DepartureBurnShow.BurningSeconds + DepartureBurnShow.CutoffSeconds + 0.1);
+            Assert.AreEqual(DepartureShowPhase.Done, show.Phase);
+            Assert.AreEqual(StageTapGrade.Auto, show.CutGrade);
+            Assert.IsFalse(show.PlayerCut);
+            Assert.AreEqual(burn.SpentMps, show.Now.SpentMps, 1e-9);
+            Assert.AreEqual(35786, show.Now.ApoKm, 1e-6);
+            Assert.AreEqual("SECO-2 · GTO reached", show.Title);
+        }
+
+        [Test]
+        public void Burn_ThePictureSlowsForTheFinalApproach()
+        {
+            Assert.AreEqual(DepartureBurnShow.FinalFrom, DepartureBurnShow.BurnFraction(DepartureBurnShow.IgnitionSeconds + DepartureBurnShow.FastSeconds), 1e-12);
+            Assert.AreEqual(1, DepartureBurnShow.BurnFraction(DepartureBurnShow.IgnitionSeconds + DepartureBurnShow.BurningSeconds), 1e-12);
+            double fastRate = DepartureBurnShow.FinalFrom / DepartureBurnShow.FastSeconds;
+            double finalRate = (1 - DepartureBurnShow.FinalFrom) / DepartureBurnShow.FinalSeconds;
+            Assert.That(finalRate, Is.LessThan(fastRate / 5), "the last stretch plays at least 5× slower");
+            Assert.That(DepartureBurnShow.WallSeconds, Is.LessThanOrEqualTo(10.0 + 1e-9));
+        }
+
+        [Test]
+        public void Burn_WarpFactorIsTheRealBurnOverTheWall()
+        {
+            var stages = new List<DepartureStage> { new DepartureStage(20000, 14000, 340, 100000) };
+            var burn = DepartureBurn.Compute("ellipse", 35786, 0, 200e3, 3000, 1.0, stages);
+            Assert.IsFalse(double.IsNaN(burn.BurnSeconds));
+            var show = Burning(burn);
+            Assert.AreEqual(burn.BurnSeconds * DepartureBurnShow.FinalFrom / DepartureBurnShow.FastSeconds, show.WarpFactor, 1e-9);
+            var p = show.Prompt();
+            Assert.IsTrue(p.HasValue);
+            StringAssert.Contains("⏩ ×", p.Value.Eyebrow);
+        }
+
+        [TestCase(0.2, StageTapGrade.Perfect)]
+        [TestCase(0.6, StageTapGrade.Great)]
+        [TestCase(1.2, StageTapGrade.Good)]
+        [TestCase(2.5, StageTapGrade.Early)]
+        public void Burn_CutOff_IsGradedByTheTimeBeforeGuidance_AndShowsTheHonestShortfall(double secondsBefore, StageTapGrade want)
+        {
+            var burn = Gto(3000);
+            var show = Burning(burn);
+            Run(show, DepartureBurnShow.BurningSeconds - secondsBefore);
+            Assert.AreEqual(want, DepartureBurnShow.GradeAt(show.SecondsToGuidanceCut));
+            double f = DepartureBurnShow.BurnFraction(DepartureBurnShow.IgnitionSeconds + DepartureBurnShow.BurningSeconds - show.SecondsToGuidanceCut);
+            var at = burn.At(f);
+            Assert.IsTrue(show.Cut());
+            Assert.AreEqual(want, show.CutGrade);
+            Assert.AreEqual(DepartureShowPhase.Cutoff, show.Phase);
+            Assert.AreEqual(0, show.Throttle, 1e-12);
+            // Honest: the picture holds where the burn was, and the shortfall is the profile's own Δv to go.
+            Assert.AreEqual(at.SpentMps, show.Now.SpentMps, 1e-6);
+            Assert.AreEqual(burn.SpentMps - at.SpentMps, show.CutShortMps, 1e-6);
+            Assert.That(show.Now.ApoKm, Is.LessThan(35786));
+            StringAssert.Contains("m/s short", show.Detail);
+            // Pass/fail is the burn's, untouched by the tap.
+            Assert.IsTrue(show.Burn.Covered);
+            Assert.AreEqual(burn.NeedMps, show.Burn.SpentMps, 1e-9);
+            Assert.IsFalse(show.Cut(), "once");
+            Run(show, DepartureBurnShow.CutoffSeconds + 0.1);
+            Assert.AreEqual(DepartureShowPhase.Done, show.Phase);
+            Assert.AreEqual(want, show.CutGrade, "the grade survives the end of the show");
+        }
+
+        [Test]
+        public void Burn_PromptRingMatchesTheGrades()
+        {
+            var show = Burning(Gto(3000));
+            var p = show.Prompt().Value;
+            Assert.AreEqual(AscentCall.Burn, p.Call);
+            Assert.AreEqual(DepartureBurnShow.CutLabel, p.Primary);
+            Assert.AreEqual(DepartureBurnShow.SkipLabel, p.SkipLabel);
+            Assert.IsTrue(p.Zoned && p.Soft);
+            Assert.IsFalse(p.InGreen);
+            Assert.That(p.GoodStart, Is.LessThan(p.GreatStart));
+            Assert.That(p.GreatStart, Is.LessThan(p.PerfectStart));
+            Run(show, DepartureBurnShow.BurningSeconds - 0.5);
+            p = show.Prompt().Value;
+            Assert.IsTrue(p.InGreen);
+            Assert.That(p.Marker, Is.GreaterThanOrEqualTo(p.GreatStart));
+            StringAssert.StartsWith("CUT OFF NOW!", p.Quote);
+        }
+
+        [Test]
+        public void Burn_TanksDry_NoPrompt_NoCheck()
+        {
+            var burn = Gto(Gto(0).NeedMps - 536);
+            var show = Burning(burn);
+            Assert.IsFalse(show.CutoffOpen);
+            Assert.IsNull(show.Prompt());
+            Assert.IsFalse(show.Cut());
+            Assert.IsFalse(show.SkillOffered);
+            Run(show, DepartureBurnShow.BurningSeconds + DepartureBurnShow.CutoffSeconds + 0.1);
+            Assert.AreEqual(StageTapGrade.None, show.CutGrade);
+            Assert.AreEqual("Tanks dry · 536 m/s short", show.Title);
+        }
+
+        [Test]
+        public void Burn_SkipIsAuto_ReduceMotionIsNotOffered()
+        {
+            var show = Burning(Gto(3000));
+            Assert.IsTrue(show.Skip());
+            Assert.AreEqual(StageTapGrade.Auto, show.CutGrade);
+            Assert.AreEqual(show.Burn.SpentMps, show.Now.SpentMps, 1e-9);
+
+            var reduced = new DepartureBurnShow();
+            reduced.Arm(Gto(3000), true);
+            Assert.IsFalse(reduced.SkillOffered);
+            Assert.AreEqual(StageTapGrade.None, reduced.CutGrade);
+        }
+
         // ---------------- the stars and the recap ----------------
 
         static SkillStarResult Stars(SkillFlight skill, double fuel = 0.2)

@@ -22,6 +22,9 @@ namespace Kestrel.Core.Flight
         EngineOut = 5,
         WindShear = 6,
         FuelBalance = 7,
+        /// <summary>Fun pass (Dec 2026): the transfer / departure burn's CUT OFF prompt (DepartureBurnShow.Prompt). Never a
+        /// director call: the flight driver's burn show owns it after the ascent ends.</summary>
+        Burn = 8,
     }
 
     public enum AscentGrade

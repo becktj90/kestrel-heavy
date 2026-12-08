@@ -146,6 +146,12 @@ namespace Kestrel.Slice
             if (Departure.Skip()) ShowBurn();
         }
 
+        /// <summary>The burn's CUT OFF button (fun pass): the player calls the cutoff. Grades only; Result is unchanged.</summary>
+        public void CutBurn()
+        {
+            if (Departure.Cut()) ShowBurn();
+        }
+
         void PublishResult()
         {
             Result = pending;

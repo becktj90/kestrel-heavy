@@ -1110,6 +1110,13 @@ namespace Kestrel.Slice
             double q = director.LiveQ > 0 ? director.LiveQ : flight.DynPressure;
             double g = director.LiveG;
             var prompts = director.OpenPrompts();
+            // Fun pass: during the transfer / departure burn the dock's prompt is the burn's CUT OFF (DepartureBurnShow),
+            // never a leftover ascent call.
+            if (flight.BurnPlaying)
+            {
+                var burnPrompt = flight.Departure.Prompt();
+                prompts = burnPrompt.HasValue ? new[] { burnPrompt.Value } : new AscentPrompt[0];
+            }
             bool anomaly = prompts.Length > 0 && prompts[0].Call == AscentCall.EngineOut;
             string speedText = speed >= 1000
                 ? (speed / 1000.0).ToString("0.00", inv) + " km/s"
@@ -1141,7 +1148,8 @@ namespace Kestrel.Slice
             // No call is open during the departure burn: the dock is the burn's counter and its skip.
             // A soft prompt (STAGE, max-Q) gives way to a running skip: the skip flies through it and it resolves itself
             // (auto-stage at burnout, the design's own throttle), and the tap-to-cancel stays on screen.
-            bool prompt = prompts.Length > 0 && !flight.BurnPlaying && !(flight.Skipping && prompts[0].Soft);
+            bool prompt = prompts.Length > 0 && (!flight.BurnPlaying || prompts[0].Call == AscentCall.Burn)
+                && !(flight.Skipping && prompts[0].Soft);
             cues.Tick(director, prompt ? prompts[0] : (AscentPrompt?)null);
             if (!prompt)
             {
@@ -1179,7 +1187,7 @@ namespace Kestrel.Slice
                     primary.tooltip = p.Quote + " " + p.Primary;
                     primary.style.backgroundColor = p.Call == AscentCall.EngineOut || p.Call == AscentCall.FuelBalance
                         ? new Color(0.94f, 0.63f, 0.08f)
-                        : p.Call == AscentCall.Staging && p.InGreen ? new Color(0.25f, 0.9f, 0.5f)
+                        : (p.Call == AscentCall.Staging || p.Call == AscentCall.Burn) && p.InGreen ? new Color(0.25f, 0.9f, 0.5f)
                         : p.Call == AscentCall.MaxQ ? new Color(1f, 0.72f, 0.2f)
                         : new Color(0.23f, 0.83f, 0.96f);
                 }
@@ -1193,7 +1201,9 @@ namespace Kestrel.Slice
                 {
                     skip.style.display = DisplayStyle.Flex;
                     skip.text = string.IsNullOrEmpty(p.SkipLabel) ? "Skip" : p.SkipLabel;
-                    skip.tooltip = p.Call == AscentCall.Staging
+                    skip.tooltip = p.Call == AscentCall.Burn
+                        ? "Skip to the end of the burn and the results. Guidance cuts off on target. No bonus, not a fail."
+                        : p.Call == AscentCall.Staging
                         ? "Auto. The stage separates by itself when the tank runs dry. No bonus, not a fail."
                         : p.Call == AscentCall.MaxQ
                             ? "Skip. The rocket keeps its own throttle through max-Q. No bonus, not a fail."
@@ -2340,6 +2350,12 @@ namespace Kestrel.Slice
         void Press(bool primary)
         {
             if (shown == default || flight == null || flight.Decisions == null) return;
+            if (shown == AscentCall.Burn)
+            {
+                if (primary) flight.CutBurn();
+                Present(flight);
+                return;
+            }
             if (primary) flight.Decisions.ChoosePrimary(shown);
             else flight.Decisions.ChooseAlternate(shown);
             Present(flight);
@@ -2348,6 +2364,7 @@ namespace Kestrel.Slice
         void OnSkip()
         {
             if (shown == default || flight == null || flight.Decisions == null) return;
+            if (shown == AscentCall.Burn) { flight.SkipBurn(); Present(flight); return; }
             flight.Decisions.Skip(shown);
             Present(flight);
         }
