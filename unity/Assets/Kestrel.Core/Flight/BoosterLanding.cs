@@ -544,28 +544,36 @@ namespace Kestrel.Core.Flight
             RecoveryLog.Tick(body.T);
         }
 
+        /// <summary>Part recovery step left over from the last <see cref="Warp"/> call.</summary>
+        double warpBank;
+
         /// <summary>
         /// Booster return pacing: fly <paramref name="seconds"/> more of body time at the same fixed recovery steps
         /// <see cref="Step"/> takes (so the landing is the one real time flies), but only while the presentation warp
         /// allows it (<see cref="BoosterWarp.Factor"/> above ×1: coasts, the bulk of an entry burn, the high grid-fin
         /// fall). It stops on the step that enters a ×1 moment (an entry burn lighting, the grid-fin window, the landing
-        /// burn) and drops what is left, so the player sees each one at ×1. Returns the body seconds flown.
+        /// burn) and drops what is left, so the player sees each one at ×1. A part step is banked across calls. Returns the body seconds flown.
         /// </summary>
         public double Warp(double seconds, in RecoveryStick stick, IFlightSimSink sink = null, bool warpOff = false)
         {
             if (!Started || Touched || !(seconds > 0) || double.IsInfinity(seconds)) return 0;
             sink = Expendable ? null : GuardedFlightSink.Wrap(sink);
+            // Bank the part step between calls (frame times are rarely whole recovery steps), so a ×10 chip really
+            // flies ×10; the bank is dropped on entering a ×1 moment so each one starts on presented time.
+            warpBank += seconds;
             double flown = 0;
             int guard = 0;
-            while (guard++ < SettleSteps && flown < seconds - 1e-9 && body.Phase != RecoveryPhase.Down)
+            while (guard++ < SettleSteps && body.Phase != RecoveryPhase.Down)
             {
                 RecoveryFrames.Axes(body.X, body.Y, out _, out double alt, out _, out _, out _, out _, out _);
-                if (!(BoosterWarp.Factor(body.Phase, alt, PhaseAge, warpOff) > CoastWarp.Off)) break;
+                if (!(BoosterWarp.Factor(body.Phase, alt, PhaseAge, warpOff) > CoastWarp.Off)) { warpBank = 0; break; }
                 double step = alt < RecoverySim.NearAlt ? RecoverySim.NearDt : RecoverySim.Dt;
-                if (flown + step > seconds + 1e-9) break;
+                if (warpBank + 1e-9 < step) break;
                 StepOnce(stick, step, sink);
+                warpBank -= step;
                 flown += step;
             }
+            if (body.Phase == RecoveryPhase.Down) warpBank = 0;
             RecoveryLog.Tick(body.T);
             return flown;
         }
@@ -586,6 +594,7 @@ namespace Kestrel.Core.Flight
                 StepOnce(stick, alt < RecoverySim.NearAlt ? RecoverySim.NearDt : RecoverySim.Dt, sink);
             }
             accum = 0;
+            warpBank = 0;
             Step(0, stick, sink);
             return true;
         }

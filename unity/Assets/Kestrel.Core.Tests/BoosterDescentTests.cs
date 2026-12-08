@@ -89,6 +89,29 @@ namespace Kestrel.Core.Tests
         // ---- warp ----
 
         [Test]
+        public void Warp_BanksPartSteps_SoTheChipFactorIsReal()
+        {
+            // Codex #597: a ×10 request of 144 ms per 16 ms frame used to fly two 50 ms steps and drop 44 ms (≈×7.25).
+            var landing = Start(handovers["m7"]);
+            int guard = 0;
+            while (guard++ < 400000)
+            {
+                var s = landing.Sample();
+                if (BoosterWarp.Factor(s, landing.PhaseAge, false) > CoastWarp.Off && s.Phase == RecoveryPhase.Coast) break;
+                landing.Step(Frame, RecoveryStick.Assisted);
+            }
+            Assert.AreEqual(RecoveryPhase.Coast, landing.Sample().Phase, "reached a warped coast");
+            double asked = 0, flown = 0;
+            for (int i = 0; i < 20 && landing.Sample().Phase == RecoveryPhase.Coast; i++)
+            {
+                asked += 0.144;
+                flown += landing.Warp(0.144, RecoveryStick.Assisted);
+            }
+            Assert.That(asked - flown, Is.LessThan(0.1), "less than one step is left in the bank");
+        }
+
+
+        [Test]
         public void WarpPolicy_HoldsTheBurnsIgnition_TheGridFinWindow_AndTheLandingBurnAtX1()
         {
             Assert.That(BoosterWarp.Factor(RecoveryPhase.Coast, 80000, 10, false), Is.EqualTo(CoastWarp.Fast));
