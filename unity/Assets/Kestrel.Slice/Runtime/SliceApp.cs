@@ -2022,6 +2022,8 @@ namespace Kestrel.Slice
                 if (skipCount != null) skipCount.AddToClassList("hidden");
                 if (juice != null) juice.Reset();
                 if (ascentHud == null) ascentHud = new AscentHud();
+                ascentHud.BoosterSkip = () => recovery != null && recovery.SkipToLandingBurn();
+                ascentHud.BoosterFins = dir => recovery != null && recovery.TrimFins(dir);
                 ascentHud.Open(hud, UnitsPerPoint());
                 ascentHud.Present(flight);
                 bool reduced = hangarCam != null && hangarCam.ReduceMotion;
@@ -2274,7 +2276,8 @@ namespace Kestrel.Slice
             RefreshWebcast(flight.SimTime, true);
             // Booster follow: the HUD reads the stage the camera is on (polled, like recovery.Aim above).
             bool onBooster = recovery != null && recovery.SteerCamera && !flight.BurnPlaying;
-            flight.CameraOnBooster = onBooster; // PR5: coast warp holds ×1 while the camera follows the booster
+            flight.CameraOnBooster = onBooster; // PR5: coast warp holds ×1 while the camera follows the booster...
+            flight.BoosterWarp = onBooster ? recovery.BoosterWarpFactor : 0; // ...unless the booster's own warp runs: both keep one pace
             // Narrator Voice (#436): a non-interruptible line holds ×1; the picker sees the warp's lead.
             var voice = flight.GetComponent<Kestrel.Game.Audio.NarrationPlayer>();
             if (voice != null)
@@ -2283,6 +2286,7 @@ namespace Kestrel.Slice
                 voice.UseWarp(flight.Running ? flight.SecondsToNext : double.PositiveInfinity, flight.Warp, !flight.WarpOff);
             }
             ascentHud?.SetBooster(onBooster ? recovery.HudReadout : (BoosterHudReadout?)null);
+            ascentHud?.SetBoosterDock(onBooster && recovery.RailPlan != null ? recovery.Dock : (BoosterDock?)null, onBooster ? recovery.RailPlan : null);
             ApplyHudFocus(BoosterHud.Focus(onBooster));
             ascentHud?.Present(flight);
             }
@@ -2325,8 +2329,15 @@ namespace Kestrel.Slice
         {
             if (hT != null)
             {
-                hT.text = $"T+ {flight.SimTime:F1}";
-                FlightWarpChip.Show(hWarp, hT, flight.Warp, UnitsPerPoint());
+                // Playtest build 66: this read flight.SimTime only, the ascent sim's clock, which stops at insertion, so it sat
+                // at T+ 323.0 for the whole booster return. It reads the mission time of the stage the HUD shows now
+                // (MissionClock): the booster's (separation + its own clock, the time its callouts quote) in booster focus.
+                bool boosterFocus = recovery != null && recovery.SteerCamera && !flight.BurnPlaying;
+                bool ascentOver = flight.Result != null && !flight.Running && !flight.Coasting;
+                double sepT = recovery != null ? recovery.SeparatedAt : double.NaN;
+                double boosterT = recovery != null ? recovery.BoosterT : double.NaN;
+                hT.text = MissionClock.Text(MissionClock.Shown(BoosterHud.Focus(boosterFocus), flight.SimTime, ascentOver, sepT, boosterT));
+                FlightWarpChip.Show(hWarp, hT, boosterFocus ? recovery.WarpShown : flight.Warp, UnitsPerPoint());
                 DressClock(hT);
             }
             if (hStage != null) hStage.text = $"S{flight.Sim.StageIdx + 1}";

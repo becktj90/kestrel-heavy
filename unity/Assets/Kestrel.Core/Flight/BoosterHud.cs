@@ -1,8 +1,10 @@
 // While the flight camera follows the booster (RecoveryShow.SteerCamera: boostback, entry, landing), the HUD's
 // telemetry strip reads the booster, not the upper stage. Before: the #381 landing capture read S3's ascent numbers
 // (T+491, 158.9 km, 4.53 km/s), a red Fair chip and BACK TO DESIGN while the booster hung 40 m over the Haven deck.
-// Booster focus: ALT, UP/DOWN (vertical speed), FUEL (landing propellant left) and TO DECK (or TO PAD for a
-// return-to-launch-site landing). The upper stage's health tabs, its stage chip and BACK TO DESIGN are hidden
+// Booster focus: ALT, UP/DOWN (vertical speed), FUEL (landing propellant left) and TO HAVEN (or TO PAD for a
+// return-to-launch-site landing): the horizontal distance from the landing spot. In the grid-fin window the last
+// cell is MISS instead: where the landing burn will put the stage from the deck's centre (wind drift plus the
+// player's fin trim, BoosterDescent.AimM), so each Fins ◀ / ▶ tap shows its effect at once. The upper stage's health tabs, its stage chip and BACK TO DESIGN are hidden
 // (visibility only, so nothing in the layout moves) and come back when the camera returns or the flight ends.
 // Every number is read from the recovery sample BoosterLanding already steps; nothing here is new physics.
 // Static text and colours, no blink or pulse (photosensitivity / Reduce Motion safe). No Unity types; AscentHud converts.
@@ -55,12 +57,13 @@ namespace Kestrel.Core.Flight
         public const string DownKey = "DOWN";
         public const string UpKey = "UP";
         public const string FuelKey = "FUEL";
-        public const string DeckKey = "TO DECK";
+        /// <summary>Horizontal distance to the Haven deck (playtest build 66: "TO DECK" / "TO PAD" did not say which).</summary>
+        public const string DeckKey = "TO HAVEN";
         public const string PadKey = "TO PAD";
         /// <summary>Every key the booster strip can show, for the text-fit sweeps (FlightHudLayoutTests, WebLayoutModeTests).</summary>
-        public static readonly string[] Labels = { AltKey, DownKey, UpKey, FuelKey, DeckKey, PadKey };
-        /// <summary>The widest booster readings per format (m, km, m/s, km/s, %).</summary>
-        public static readonly string[] ValueSamples = { "999 m", "999.9 km", "999 m/s", "9.99 km/s", "100%" };
+        public static readonly string[] Labels = { AltKey, DownKey, UpKey, FuelKey, DeckKey, PadKey, BoosterDescent.MissKey };
+        /// <summary>The widest booster readings per format (m, km, m/s, km/s, %, the MISS aim).</summary>
+        public static readonly string[] ValueSamples = { "999 m", "999.9 km", "999 m/s", "9.99 km/s", "100%", "48 m ▶" };
 
         /// <summary>Fuel at or under this share of the landing reserve draws amber (static, never blinks).</summary>
         public const double LowFuel01 = 0.15;
@@ -128,13 +131,30 @@ namespace Kestrel.Core.Flight
                     Spoken = "Landing fuel " + fuelPct.ToString(inv) + " percent left.",
                     Tone = fuel <= LowFuel01 ? BoosterHudTone.Amber : BoosterHudTone.Green,
                 },
-                Target = new BoosterHudCell
+                Target = FinWindow(s) ? Miss(s, inv) : new BoosterHudCell
                 {
                     Key = TargetKey(craft.Mode),
                     Value = Distance(miss, inv),
-                    Spoken = (pad ? "Landing pad " : "Landing deck ") + SpokenDistance(miss, inv) + " away.",
+                    Spoken = (pad ? "Landing pad " : "Haven deck ") + SpokenDistance(miss, inv) + " away.",
                     Tone = BoosterHudTone.Amber,
                 },
+            };
+        }
+
+        /// <summary>The grid-fin window with the wind known: the last cell reads MISS (BoosterDescent.AimM).</summary>
+        public static bool FinWindow(in RecoverySample s)
+            => BoosterDescent.Stage(s) == BoosterDescentStage.FinSteer && !double.IsNaN(BoosterDescent.AimM(s));
+
+        static BoosterHudCell Miss(in RecoverySample s, IFormatProvider inv)
+        {
+            double aim = BoosterDescent.AimM(s);
+            double a = Math.Abs(aim);
+            return new BoosterHudCell
+            {
+                Key = BoosterDescent.MissKey,
+                Value = BoosterDescent.MissText(aim),
+                Spoken = "Landing aim " + a.ToString("0", inv) + " metres " + (a < 0.5 ? "on the centre." : aim > 0 ? "east of the centre." : "west of the centre."),
+                Tone = a <= LandingSkill.BullseyeM ? BoosterHudTone.Green : BoosterHudTone.Amber,
             };
         }
 

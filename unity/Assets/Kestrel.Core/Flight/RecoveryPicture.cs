@@ -66,7 +66,10 @@ namespace Kestrel.Core.Flight
             return null;
         }
 
-        public static RecoveryCallout Callout(in RecoverySample sample, RecoveryMark[] marks)
+        /// <summary>The callout over the flight. <paramref name="clockOffset"/> is the mission clock at separation: the marks
+        /// count from 0 there, and the line quotes mission time so it agrees with the HUD clock (playtest build 66:
+        /// "GRID FINS T+245.3" under a T+ 323.0 clock was booster seconds since separation).</summary>
+        public static RecoveryCallout Callout(in RecoverySample sample, RecoveryMark[] marks, double clockOffset = 0)
         {
             if (marks == null || marks.Length == 0) return default;
             int hit = -1;
@@ -89,7 +92,7 @@ namespace Kestrel.Core.Flight
                 NarrationId = Narration(m.Phase),
                 Line = m.Phase == RecoveryPhase.Down
                     ? Touchdown(m.Sink, m.TiltDeg, m.MissM)
-                    : FlightStaging.Format(title, m.T, m.Alt, m.Speed),
+                    : FlightStaging.Format(title, m.T + clockOffset, m.Alt, m.Speed),
             };
             return call;
         }

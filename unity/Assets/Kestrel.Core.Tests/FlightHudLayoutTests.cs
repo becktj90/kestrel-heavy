@@ -460,7 +460,7 @@ namespace Kestrel.Core.Tests
         }
 
         /// <summary>
-        /// Booster follow: the strip's four cells read ALT / DOWN / FUEL / TO DECK (TO PAD on a pad landing, UP on a
+        /// Booster follow: the strip's four cells read ALT / DOWN / FUEL / TO HAVEN (TO PAD on a pad landing, UP on a
         /// boostback). Every key fits one cell on one line at the budgeted width (MeasureFactor, the slack for a
         /// wider font than the metrics table) on 335 px, the iPads and the web landscape viewports, in every HUD
         /// mode, with no label shortened; every booster reading is no wider than the strip's WidestValue.
@@ -1081,7 +1081,7 @@ namespace Kestrel.Core.Tests
                 Assert.That(FlightHudLayout.TextWidth(word, FlightHudLayout.LabelFontPt), Is.LessThan(inner), where + " " + word);
             foreach (var word in FlightHudLayout.ValueSamples)
                 Assert.That(FlightHudLayout.TextWidth(word, FlightHudLayout.ValueFontPt), Is.LessThan(inner), where + " " + word);
-            // The same cells read the booster while the camera follows it (BoosterHud keys, TO DECK the widest).
+            // The same cells read the booster while the camera follows it (BoosterHud keys, TO HAVEN the widest).
             foreach (var word in BoosterHud.Labels)
                 Assert.That(FlightHudLayout.TextWidth(word, FlightHudLayout.LabelFontPt), Is.LessThan(inner), where + " " + word);
             foreach (var word in BoosterHud.ValueSamples)

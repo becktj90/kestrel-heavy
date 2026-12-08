@@ -79,7 +79,7 @@ namespace Kestrel.Core.Tests
             Assert.That(Labels(barge.At(0, 0, 0)), Is.EqualTo(new[] { "Liftoff", "Max-Q", "MECO", "Fairing", "SECO", "Entry", "Haven" }));
             var rtls = Watch(2, false, "rtls");
             rtls.Recovery = true;
-            Assert.That(Labels(rtls.At(0, 0, 0)), Is.EqualTo(new[] { "Liftoff", "Max-Q", "MECO", "Fairing", "SECO", "Boostback", "Entry", "Haven" }));
+            Assert.That(Labels(rtls.At(0, 0, 0)), Is.EqualTo(new[] { "Liftoff", "Max-Q", "MECO", "Fairing", "SECO", "Boostback", "Entry", "Pad" }));
 
             // A barge run that never needed its entry burn: Haven lights, Entry goes, the marker reaches the end.
             Ascend(barge);
@@ -139,7 +139,7 @@ namespace Kestrel.Core.Tests
             var rtls = Watch(2, false, "rtls");
             rtls.Recovery = true;
             Assert.That(rtls.LandingPlanned, Is.True, "Reset default");
-            Assert.That(Labels(rtls.At(0, 0, 0)), Is.EqualTo(new[] { "Liftoff", "Max-Q", "MECO", "Fairing", "SECO", "Boostback", "Entry", "Haven" }));
+            Assert.That(Labels(rtls.At(0, 0, 0)), Is.EqualTo(new[] { "Liftoff", "Max-Q", "MECO", "Fairing", "SECO", "Boostback", "Entry", "Pad" }));
         }
 
         [Test]

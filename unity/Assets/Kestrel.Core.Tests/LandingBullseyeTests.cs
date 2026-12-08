@@ -18,7 +18,7 @@ namespace Kestrel.Core.Tests
     {
         static readonly string[] LandingMissions = { "m6", "m7", "m10", "m13", "m15", "m19" };
         static Dictionary<string, Handover> handovers;
-        static Catalog catalog;
+        internal static Catalog catalog;
 
         [SetUp]
         public void Load()
@@ -265,7 +265,7 @@ namespace Kestrel.Core.Tests
             return landing;
         }
 
-        static void Begin(BoosterLanding landing, Handover h)
+        internal static void Begin(BoosterLanding landing, Handover h)
         {
             double speed = Math.Sqrt(h.East * h.East + h.Up * h.Up);
             double pitch = Math.Atan2(h.Up, h.East) * 180.0 / Math.PI;
@@ -280,14 +280,14 @@ namespace Kestrel.Core.Tests
 
         // ---- hand-overs (the HavenLandingGoldenTests capture) ----
 
-        sealed class Handover
+        internal sealed class Handover
         {
             public Design Design;
             public RecoveryCraft Craft;
             public double Down, Alt, East, Up;
         }
 
-        static Dictionary<string, Handover> LoadHandovers()
+        internal static Dictionary<string, Handover> LoadHandovers()
         {
             catalog = Catalog.LoadFromRepo(Golden.Root);
             var campaign = Campaign.Load(Golden.Root);

@@ -54,6 +54,11 @@ namespace Kestrel.Core.Flight
         public bool Armed { get; private set; }
         public bool Started { get; private set; }
         public bool Touched { get; private set; }
+        /// <summary>Mission clock at separation (NaN before). The body clock counts from 0 there, so mission time is
+        /// SeparatedAt + body T (MissionClock).</summary>
+        public double SeparatedAt { get; private set; } = double.NaN;
+        /// <summary>Body seconds since the current phase opened (its last mark), for the presentation warp's holds.</summary>
+        public double PhaseAge => Started && markCount > 0 ? body.T - marks[markCount - 1].T : 0;
         public string LostWhy { get; private set; }
         public string LostWhyEngineer { get; private set; }
         public RecoveryVerdict Verdict { get; private set; }
@@ -251,6 +256,7 @@ namespace Kestrel.Core.Flight
             }
             if (haveShot && stageIdx > CoreSerial)
             {
+                SeparatedAt = flightT;
                 RecoveryLog.Separate(flightT);
                 Begin();
                 return true;
@@ -538,6 +544,74 @@ namespace Kestrel.Core.Flight
             RecoveryLog.Tick(body.T);
         }
 
+        /// <summary>
+        /// Booster return pacing: fly <paramref name="seconds"/> more of body time at the same fixed recovery steps
+        /// <see cref="Step"/> takes (so the landing is the one real time flies), but only while the presentation warp
+        /// allows it (<see cref="BoosterWarp.Factor"/> above ×1: coasts, the bulk of an entry burn, the high grid-fin
+        /// fall). It stops on the step that enters a ×1 moment (an entry burn lighting, the grid-fin window, the landing
+        /// burn) and drops what is left, so the player sees each one at ×1. Returns the body seconds flown.
+        /// </summary>
+        public double Warp(double seconds, in RecoveryStick stick, IFlightSimSink sink = null, bool warpOff = false)
+        {
+            if (!Started || Touched || !(seconds > 0) || double.IsInfinity(seconds)) return 0;
+            sink = Expendable ? null : GuardedFlightSink.Wrap(sink);
+            double flown = 0;
+            int guard = 0;
+            while (guard++ < SettleSteps && flown < seconds - 1e-9 && body.Phase != RecoveryPhase.Down)
+            {
+                RecoveryFrames.Axes(body.X, body.Y, out _, out double alt, out _, out _, out _, out _, out _);
+                if (!(BoosterWarp.Factor(body.Phase, alt, PhaseAge, warpOff) > CoastWarp.Off)) break;
+                double step = alt < RecoverySim.NearAlt ? RecoverySim.NearDt : RecoverySim.Dt;
+                if (flown + step > seconds + 1e-9) break;
+                StepOnce(stick, step, sink);
+                flown += step;
+            }
+            RecoveryLog.Tick(body.T);
+            return flown;
+        }
+
+        /// <summary>
+        /// "Skip to landing burn": fly the rest of the fall on the same fixed steps and the same stick until the landing
+        /// burn opens (or the stage is down), so the burn the player then flies is the one real time would have reached.
+        /// The mission clock jumps with it. False when there is nothing to skip (not started, already burning or down).
+        /// </summary>
+        public bool SkipToLandingBurn(in RecoveryStick stick, IFlightSimSink sink = null)
+        {
+            if (!Started || Touched || body.Phase == RecoveryPhase.Landing || body.Phase == RecoveryPhase.Down) return false;
+            sink = Expendable ? null : GuardedFlightSink.Wrap(sink);
+            int guard = 0;
+            while (guard++ < SettleSteps && body.Phase != RecoveryPhase.Landing && body.Phase != RecoveryPhase.Down && body.T < RecoverySim.MaxTime)
+            {
+                RecoveryFrames.Axes(body.X, body.Y, out _, out double alt, out _, out _, out _, out _, out _);
+                StepOnce(stick, alt < RecoverySim.NearAlt ? RecoverySim.NearDt : RecoverySim.Dt, sink);
+            }
+            accum = 0;
+            Step(0, stick, sink);
+            return true;
+        }
+
+        /// <summary>Fins ◀ (−1) / ▶ (+1): trim the aim point inside the grid-fin window (RecoverySim.TrimFins). A planned
+        /// landing only. True when the trim moved.</summary>
+        public bool TrimFins(int dir)
+        {
+            if (!ShowsLanding || Touched) return false;
+            return RecoverySim.TrimFins(ref body, dir);
+        }
+
+        void StepOnce(in RecoveryStick stick, double step, IFlightSimSink sink)
+        {
+            var before = body.Phase;
+            RecoverySim.Step(ref body, craft, stick, step);
+            if (Fate == BoosterFate.Planned && body.Phase == RecoveryPhase.Landing && stick.PlayerInput)
+                playerFlown = true;
+            CountBurn(before, stick, step);
+            if (body.Phase != before)
+            {
+                Remember();
+                if (sink != null) sink.OnRecoveryPhase(body.Phase, body.T);
+            }
+        }
+
         /// <summary>The phases flown before the camera moves to the booster (RecoveryViews.Of: follow from Entry).</summary>
         static bool Unwatched(RecoveryPhase phase) => phase == RecoveryPhase.Boostback || phase == RecoveryPhase.Coast;
 
@@ -573,7 +647,7 @@ namespace Kestrel.Core.Flight
                     return new RecoveryCallout { Visible = true, Title = LostTitle, Line = LostTitle + "  " + LostWhy, NarrationId = "" };
                 return default;
             }
-            return RecoveryViews.Callout(sample, TrimMarks());
+            return RecoveryViews.Callout(sample, TrimMarks(), double.IsNaN(SeparatedAt) ? 0 : SeparatedAt);
         }
 
         public RecoveryMark[] TrimMarks()

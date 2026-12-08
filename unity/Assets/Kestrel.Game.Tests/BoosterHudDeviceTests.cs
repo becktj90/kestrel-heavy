@@ -1,5 +1,5 @@
 // Booster follow HUD on the real AscentHud (no scene, no flight): handing it the booster's readout swaps the
-// telemetry strip to ALT / DOWN / FUEL / TO DECK with spoken tooltips and hides the upper stage's health tabs
+// telemetry strip to ALT / DOWN / FUEL / TO HAVEN with spoken tooltips and hides the upper stage's health tabs
 // (Eng .. Fair), the S3 "On track" card and the MECO line by visibility, so no row moves; handing it null brings
 // the ascent strip and all three straight back, and closing the HUD leaves none of them hidden.
 using System.Reflection;
@@ -56,7 +56,7 @@ namespace Kestrel.Game.Tests
                 var r = Landing();
                 ascent.SetBooster(r);
                 Assert.That(ascent.Focus, Is.EqualTo(FlightHudFocus.Booster));
-                string[] keys = { "ALT", "DOWN", "FUEL", "TO DECK" };
+                string[] keys = { "ALT", "DOWN", "FUEL", "TO HAVEN" };
                 string[] vals = { "40 m", "6 m/s", "15%", "12 m" };
                 for (int i = 0; i < keys.Length; i++)
                 {

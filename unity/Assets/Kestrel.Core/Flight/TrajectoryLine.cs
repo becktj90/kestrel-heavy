@@ -22,6 +22,10 @@ namespace Kestrel.Core.Flight
         Landing = 7,
         /// <summary>Strap-on booster burnout. Numbered last so existing values keep theirs; the rail orders by list.</summary>
         Beco = 8,
+        /// <summary>Booster ladder only (BoosterRail): the grid-fin fall after the entry burn.</summary>
+        GridFins = 9,
+        /// <summary>Booster ladder only (BoosterRail): the landing burn. Landing is the touchdown (Haven / Pad).</summary>
+        LandingBurn = 10,
     }
 
     public struct TrajectoryEvent
@@ -248,7 +252,7 @@ namespace Kestrel.Core.Flight
                 var mark = new TrajectoryMark
                 {
                     Stop = stops[i],
-                    Label = LabelOf(stops[i], hit.Orbit),
+                    Label = LabelOf(stops[i], hit.Orbit, IsRtls()),
                     TimeS = passed ? hit.T : double.NaN,
                     AltM = passed ? hit.Alt : double.NaN,
                     SpeedMps = passed ? hit.Speed : double.NaN,
@@ -455,7 +459,10 @@ namespace Kestrel.Core.Flight
             }
         }
 
-        static string LabelOf(TrajectoryStop stop, bool orbit)
+        /// <summary>A return to the launch site lands on the pad, not on Haven (the game's sea barge).</summary>
+        bool IsRtls() => string.Equals(RecoveryMode, "rtls", StringComparison.OrdinalIgnoreCase);
+
+        static string LabelOf(TrajectoryStop stop, bool orbit, bool rtls = false)
         {
             switch (stop)
             {
@@ -467,7 +474,9 @@ namespace Kestrel.Core.Flight
                 case TrajectoryStop.Seco: return orbit ? "Orbit" : "SECO";
                 case TrajectoryStop.Boostback: return "Boostback";
                 case TrajectoryStop.Entry: return "Entry";
-                default: return "Haven";
+                case TrajectoryStop.GridFins: return "Grid fins";
+                case TrajectoryStop.LandingBurn: return "Landing burn";
+                default: return rtls ? "Pad" : "Haven";
             }
         }
 

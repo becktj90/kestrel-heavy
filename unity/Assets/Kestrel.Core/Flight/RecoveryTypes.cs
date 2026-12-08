@@ -55,6 +55,11 @@ namespace Kestrel.Core.Flight
         /// <summary>Where the autopilot is flying to, metres from the moving deck's centre (+ east): the wind drift
         /// it has not corrected, plus the player's TILT trim.</summary>
         public double AimM;
+        /// <summary>The player's grid-fin trim of the aim point (m, + east): 0 until Fins ◀ / ▶ is tapped.</summary>
+        public double FinTrimM;
+        /// <summary>The side the surface wind will carry the landing (−1 west, +1 east) in the grid-fin window
+        /// (<see cref="RecoverySim.FinWindowTopM"/>): fixed by the first Fins tap, the live prediction before it; 0 above the window.</summary>
+        public int WindSide;
     }
 
     public struct RecoveryCommand
