@@ -152,6 +152,14 @@ namespace Kestrel.Slice
                 facts.Skill = flight.Decisions.Skill();
                 var hopRow = Row(mission) ?? ApogeeFallback(mission);
                 facts.Skill.Hop = hopRow != null && hopRow.TargetKind == "apogee";
+                // Fun pass: the transfer / departure burn's CUT OFF (the card waits for the burn, so it is final here).
+                var burnShow = flight.Departure;
+                if (burnShow != null && burnShow.SkillOffered)
+                {
+                    facts.Skill.BurnOffered = true;
+                    facts.Skill.BurnCutoff = burnShow.CutGrade == StageTapGrade.None ? StageTapGrade.Auto : burnShow.CutGrade;
+                    facts.Skill.BurnShortMps = burnShow.PlayerCut ? burnShow.CutShortMps : double.NaN;
+                }
             }
             Quote(facts);
             if (GameSession.IsTestFlight)

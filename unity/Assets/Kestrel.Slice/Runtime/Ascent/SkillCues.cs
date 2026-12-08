@@ -1,4 +1,5 @@
-// Haptics and VoiceOver for the skill prompts (Dec 2026 fun upgrades): the STAGE ring and the max-Q throttle. One
+// Haptics and VoiceOver for the skill prompts (Dec 2026 fun upgrades): the STAGE ring, the max-Q throttle and the
+// departure burn's CUT OFF (its opening line, the move into the cutoff zones, and the grade). One
 // announcement per prompt change and one haptic per tap or grade, through the same HangarNative bridge (and its
 // kh.hangar.haptics switch) and the FlightVoice announcer #587 added. Reads the director; never changes it.
 using Kestrel.Core.Flight;
@@ -8,10 +9,14 @@ namespace Kestrel.Slice
     public sealed class SkillCues
     {
         AscentDirector seen;
-        int stageSerial, maxQSerial;
+        DepartureBurnShow burnSeen;
+        int stageSerial, maxQSerial, cutSerial;
         string lastSpoken;
 
-        public void Tick(AscentDirector d, AscentPrompt? shown)
+        /// <summary>Spoken prompts: the skill calls whose <see cref="AscentPrompt.Spoken"/> line is read out.</summary>
+        public static bool Speaks(AscentCall c) => c == AscentCall.Staging || c == AscentCall.MaxQ || c == AscentCall.Burn;
+
+        public void Tick(AscentDirector d, AscentPrompt? shown, DepartureBurnShow burn = null)
         {
             if (d == null) return;
             if (!ReferenceEquals(d, seen))
@@ -21,7 +26,12 @@ namespace Kestrel.Slice
                 maxQSerial = d.MaxQ.Serial;
                 lastSpoken = null;
             }
-            if (shown.HasValue && (shown.Value.Call == AscentCall.Staging || shown.Value.Call == AscentCall.MaxQ))
+            if (!ReferenceEquals(burn, burnSeen))
+            {
+                burnSeen = burn;
+                cutSerial = burn != null ? burn.CutSerial : 0;
+            }
+            if (shown.HasValue && Speaks(shown.Value.Call))
             {
                 string line = shown.Value.Spoken;
                 if (!string.IsNullOrEmpty(line) && line != lastSpoken)
@@ -58,6 +68,33 @@ namespace Kestrel.Slice
                     else if (q.Grade == MaxQGrade.Late || q.Grade == MaxQGrade.Early) FlightVoice.Cue(MaxQCall.Word(q.Grade).Replace("MAX-Q: ", "Max-Q, ").ToLowerInvariant());
                 }
                 else if (q.Phase == MaxQPhase.Rising && q.Offered && !double.IsNaN(q.DownT)) Buzz(Haptic.Snap);
+            }
+
+            if (burn != null && burn.CutSerial != cutSerial)
+            {
+                cutSerial = burn.CutSerial;
+                string said = CutoffSpoken(burn.CutGrade);
+                if (said != null) FlightVoice.Cue(said);
+                switch (burn.CutGrade)
+                {
+                    case StageTapGrade.Perfect: Buzz(Haptic.Payoff); break;
+                    case StageTapGrade.Great: case StageTapGrade.Good: Buzz(Haptic.Snap); break;
+                    case StageTapGrade.Early: Buzz(Haptic.Warning); break;
+                }
+            }
+        }
+
+        /// <summary>The spoken CUT OFF grade, in the same words as staging's; null for no grade.</summary>
+        public static string CutoffSpoken(StageTapGrade g)
+        {
+            switch (g)
+            {
+                case StageTapGrade.Perfect: return "Perfect cutoff!";
+                case StageTapGrade.Great: return "Great cutoff.";
+                case StageTapGrade.Good: return "Good cutoff.";
+                case StageTapGrade.Early: return "Cut off early. A trim burn adds the rest.";
+                case StageTapGrade.Auto: return "Guidance cut off on target.";
+                default: return null;
             }
         }
 
