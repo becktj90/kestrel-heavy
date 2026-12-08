@@ -220,6 +220,22 @@ namespace Kestrel.Core.Flight
             lastQ = q;
         }
 
+        /// <summary>
+        /// Coast warp's lead (fun pass): sim seconds until the load could reach <see cref="ArmPa"/> at its current climb
+        /// rate, times <see cref="ArmLeadShare"/> (a margin in case q accelerates; on the starters the plain linear figure
+        /// already comes in early, because q's climb slows toward its peak). 0 once there, or while the rate is unknown or not climbing,
+        /// so the estimate never warps into the prompt blind.
+        /// </summary>
+        public const double ArmLeadShare = 0.8;
+
+        public double SecondsToArm()
+        {
+            if (Phase != MaxQPhase.Waiting || !CanThrottle) return Phase == MaxQPhase.Done ? double.PositiveInfinity : 0;
+            double q = double.IsNaN(lastQ) ? 0 : lastQ;
+            if (q >= ArmPa || double.IsNaN(rateEma) || !(rateEma > 0) || !(q > 1)) return 0;
+            return ArmLeadShare * (ArmPa - q) / (rateEma * q);
+        }
+
         /// <summary>The player's tap (THROTTLE DOWN / THROTTLE UP). Returns false when no prompt is open.</summary>
         public bool Toggle()
         {

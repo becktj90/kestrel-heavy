@@ -452,6 +452,21 @@ namespace Kestrel.Core.Flight
         public int StageSerial { get; private set; }
         /// <summary>The latest STAGE grade (None before the first).</summary>
         public StageTapGrade LastStageGrade { get; private set; }
+        /// <summary>Burn seconds left when the latest STAGE tap landed; NaN for a stage that separated by itself.</summary>
+        public double LastStageBurnLeftS { get; private set; } = double.NaN;
+
+        /// <summary>Fun pass (Dec 2026): the clamp release on the pad (ClampRelease), noted at liftoff. None before.</summary>
+        public LiftoffGrade Liftoff { get; private set; }
+        /// <summary>The RELEASE window was on screen this count, so the liftoff check applies.</summary>
+        public bool LiftoffOffered { get; private set; }
+
+        /// <summary>Records the clamp release for the skill stars. Once per flight; changes no command (the flight is the same).</summary>
+        public void NoteLiftoff(LiftoffGrade grade, bool offered)
+        {
+            if (Liftoff != LiftoffGrade.None) return;
+            Liftoff = grade;
+            LiftoffOffered = offered && grade != LiftoffGrade.None && grade != LiftoffGrade.Skipped;
+        }
         /// <summary>The max-Q throttle prompt (read-only for the HUD; taps go through <see cref="Choose"/>).</summary>
         public MaxQCall MaxQ => maxQ;
 
@@ -720,9 +735,11 @@ namespace Kestrel.Core.Flight
         {
             var s = last;
             double best = double.PositiveInfinity;
-            // Max-Q: the first stage's climb through the air can reach the prompt at any moment.
+            // Max-Q: while the air load climbs toward the prompt, the estimate is the time to reach it at the load's
+            // current rate, with a margin (MaxQCall.ArmLeadShare) (fun pass: this was 0, so the whole climb from the pitch
+            // call to max-Q ran at ×1). The warped frame still stops on the step the prompt opens (WarpedFlightClock).
             if (maxQ.PromptOpen) return 0;
-            if (maxQ.Phase == MaxQPhase.Waiting && maxQ.CanThrottle && s.StageIndex == 0 && s.AltM < MaxQCall.MaxArmAltM) best = 0;
+            if (maxQ.Phase == MaxQPhase.Waiting && maxQ.CanThrottle && s.StageIndex == 0 && s.AltM < MaxQCall.MaxArmAltM) best = maxQ.SecondsToArm();
             for (int i = 0; i < calls.Count; i++)
             {
                 var c = calls[i];
@@ -868,7 +885,9 @@ namespace Kestrel.Core.Flight
         {
             var c = Find(AscentCall.Staging, Phase.Open);
             if (c == null) return false;
-            var grade = StagingWindow.Grade(BurnLeft(c, last), ReduceMotion);
+            double burnLeft = BurnLeft(c, last);
+            var grade = StagingWindow.Grade(burnLeft, ReduceMotion);
+            LastStageBurnLeftS = burnLeft;
             if (grade == StageTapGrade.Early) stageNowSerial++;
             else c.BonusPending = true;
             ResolveStage(c, grade, true);
@@ -880,6 +899,7 @@ namespace Kestrel.Core.Flight
         {
             if (c.Phase == Phase.Done) return;
             c.StageGrade = grade;
+            if (!touched) LastStageBurnLeftS = double.NaN;
             var mapped = StagingWindow.Skilled(grade) ? AscentGrade.Perfect : grade == StageTapGrade.Good ? AscentGrade.Good : AscentGrade.Late;
             Resolve(c, true, mapped, touched, last);
             LastStageGrade = grade;
@@ -939,6 +959,8 @@ namespace Kestrel.Core.Flight
                 StagingBonusMps = stagingBonusTotal,
                 CallsOffered = offered,
                 CallsByHand = byHand,
+                LiftoffOffered = LiftoffOffered,
+                Liftoff = Liftoff,
             };
         }
 

@@ -52,6 +52,13 @@ namespace Kestrel.Slice
         float reasonFont = 14f;
         LaunchSequence sequence; bool counting;
         readonly LiftoffHandoff handoff = new LiftoffHandoff();
+        /// <summary>Fun pass: the RELEASE tap at the end of the count (ClampRelease). Skip count turns into RELEASE once the
+        /// engines light; the release itself is the Skip count path, so the flight is the same whatever the tap.</summary>
+        readonly ClampRelease clamp = new ClampRelease();
+        bool clampSkipped, clampSpoken;
+        SkillToastLine liftoffToast;
+        /// <summary>Fun pass: the STAGE and max-Q grades on the webcast banner (SkillToasts).</summary>
+        readonly SkillToasts skillToasts = new SkillToasts();
         bool ascentErrorLogged;
         double requiredMps, spareMps, hopGoalM; double? maxQKpa; string orbitLabel = "";
         // Arcade P1: "Short on speed" reads the live spare (Δv on board against the Δv still needed), held below zero for
@@ -1926,7 +1933,15 @@ namespace Kestrel.Slice
             catch (System.Exception) { verdictKey = null; }
             try { liveSpare = session.Design != null ? LiveSpare.For(session.catalog, Design.FromJson(session.Design).payloadOrbit) : null; }
             catch (System.Exception) { liveSpare = null; }
-            handoff.Enter(OpenSequence());
+            bool clampReduced = false;
+            try { clampReduced = hangarCam != null && hangarCam.ReduceMotion; }
+            catch (System.Exception) { clampReduced = false; }
+            clamp.Reset(clampReduced);
+            clampSkipped = false;
+            clampSpoken = false;
+            liftoffToast = default;
+            skillToasts.Reset();
+            // Fun pass bug fix: this opened the sequence twice (a full TimelineGenerator run thrown away each launch).
             handoff.Enter(OpenSequence(), LiftoffHandoff.OpenFor(PlayerPrefs.GetInt(FlownPref, 0)));
             sequence = handoff.Sequence;
             counting = handoff.Counting;
@@ -1972,6 +1987,14 @@ namespace Kestrel.Slice
         void SkipCount()
         {
             if (handoff.Ascending) return;
+            if (sequence != null && clamp.Holding(sequence.Time)) return; // the pad is holding an early RELEASE for full thrust
+            if (sequence != null && clamp.Open(sequence.Time))
+            {
+                // RELEASE: graded on the count clock. An early tap waits for full thrust (TickCount releases it).
+                clamp.Tap(sequence.Time);
+                if (!clamp.ReleaseDue(sequence.Time)) return;
+            }
+            else if (clamp.Grade == LiftoffGrade.None && !clamp.Offered) clampSkipped = true;
             handoff.Skip(TryAscend, LiveBlockers());
             sequence = handoff.Sequence;
             counting = handoff.Counting;
@@ -2010,6 +2033,14 @@ namespace Kestrel.Slice
             flight.Calls = flightCalls;
             flight.Launch(design, hook);
             if (flight.Sim == null) return false;
+            try
+            {
+                clamp.NoteLiftoff(clampSkipped);
+                if (flight.Decisions != null) flight.Decisions.NoteLiftoff(clamp.Grade, clamp.Offered);
+                liftoffToast = SkillToastText.Liftoff(clamp.Grade, clamp.AfterFullS);
+                if (clamp.Touched) FlightVoice.Cue(liftoffToast.Title.ToLowerInvariant());
+            }
+            catch (System.Exception e) { Debug.LogWarning("[Count] clamp: " + e.Message); }
             PresentAscent(engineer);
             return flight.Sim != null;
         }
@@ -2365,6 +2396,13 @@ namespace Kestrel.Slice
         void TickCount()
         {
             if (handoff.Closed) return;
+            if (!handoff.Ascending && counting && sequence != null)
+            {
+                clamp.Observe(sequence.Time);
+                // An early RELEASE was held for full thrust: let go now (the Skip count path).
+                if (clamp.ReleaseDue(sequence.Time)) SkipCount();
+                else if (clamp.Open(sequence.Time) && !clampSpoken) { clampSpoken = true; FlightVoice.Cue(ClampRelease.Spoken); }
+            }
             double dt = HoldCountForCapture ? 0 : LiftoffHandoff.FrameDt(UnityEngine.Time.deltaTime, UnityEngine.Time.unscaledDeltaTime);
             handoff.Tick(dt, TryAscend, LiveBlockers());
             sequence = handoff.Sequence;
@@ -2373,6 +2411,18 @@ namespace Kestrel.Slice
             if (skipCount != null) skipCount.EnableInClassList("hidden", handoff.Ascending);
             if (handoff.Ascending) UndressCount();
             if (handoff.Ascending || sequence == null) return;
+            if (skipCount != null)
+            {
+                bool release = clamp.Open(sequence.Time) || clamp.Holding(sequence.Time);
+                string want = release ? ClampRelease.ReleaseLabel : CountdownStack.SkipText;
+                if (skipCount.text != want)
+                {
+                    skipCount.text = want;
+                    skipCount.tooltip = release
+                        ? "Release the clamps. Tap at full thrust; before it the pad holds you until thrust is up."
+                        : "Skip the rest of the count.";
+                }
+            }
             var pad = tower != null ? tower.Find("Pad") : null;
             var renderer = pad != null ? pad.GetComponent<Kestrel.Pad.PadRenderer>() : null;
             if (renderer != null) renderer.AdvanceTo(TimelineClock.RealSeconds(sequence.Time, sequence.Mode));
@@ -2504,7 +2554,8 @@ namespace Kestrel.Slice
                 && juice != null && juice.Call == "LIFTOFF")
             {
                 hVerdict.text = "LIFTOFF";
-                if (hPulse != null) hPulse.text = "Clear of the tower";
+                // Fun pass: the RELEASE grade rides on the LIFTOFF banner's line.
+                if (hPulse != null) hPulse.text = liftoffToast.Empty ? "Clear of the tower" : liftoffToast.Title + " Clear of the tower.";
             }
             // Flight moments (fun review 2026-12): Mach 1, max-Q (CLOSE CALL near the airframe limit) and the Kármán
             // line take the banner the same way, after LIFTOFF and never over the coast climax, a loss or an alarm.
@@ -2514,6 +2565,20 @@ namespace Kestrel.Slice
             {
                 hVerdict.text = juice.Moment.Title;
                 if (hPulse != null) hPulse.text = juice.Moment.Detail;
+            }
+            // Fun pass: a STAGE or max-Q grade takes the banner for a moment (what you did and how close it was). After
+            // LIFTOFF, over a flight moment, never over the coast climax, a loss, an alarm or the departure burn.
+            if (flying && flight != null && flight.Decisions != null)
+            {
+                double wallNow = UnityEngine.Time.unscaledTime;
+                skillToasts.Watch(flight.Decisions, wallNow);
+                if (!flight.Coasting && !flight.Lost && !flight.BurnPlaying && skillToasts.TryCurrent(wallNow, out var toast)
+                    && (juice == null || (juice.Call != "LIFTOFF" && juice.Call != "AIRFRAME"))
+                    && (pulse.Verdict == null || pulse.Verdict.IndexOf("lost", System.StringComparison.OrdinalIgnoreCase) < 0))
+                {
+                    hVerdict.text = toast.Title;
+                    if (hPulse != null) hPulse.text = toast.Detail;
+                }
             }
             // The transfer / departure burn owns the banner: the burn's name, then the cutoff call. AscentHud shows the
             // live counter in its dock; h-pulse carries it where the stages card does not hide it.
@@ -2571,7 +2636,9 @@ namespace Kestrel.Slice
         {
             if (seqRow != null) { seqRow.Clear(); seqRow.style.display = DisplayStyle.None; }
             string line = "";
-            if (juice != null && !string.IsNullOrEmpty(juice.Line)) line = juice.Line;
+            string clampLine = sequence != null ? clamp.Line(sequence.Time) : "";
+            if (!string.IsNullOrEmpty(clampLine)) line = clampLine;
+            else if (juice != null && !string.IsNullOrEmpty(juice.Line)) line = juice.Line;
             else if (sequence != null)
             {
                 if (!string.IsNullOrEmpty(sequence.Label) && !Kestrel.Core.PlayerText.Leak(sequence.Label)) line = sequence.Label;
