@@ -127,6 +127,27 @@ namespace Kestrel.Slice
         /// SliceApp hands it to AscentHud so the strip reads the stage the camera is on.</summary>
         public BoosterHudReadout HudReadout { get; private set; }
 
+        /// <summary>The dock while the HUD reads a planned landing's booster (status line, Skip to landing burn, Fins ◀ / ▶).
+        /// Valid while <see cref="SteerCamera"/>.</summary>
+        public BoosterDock Dock { get; private set; }
+
+        /// <summary>The booster milestone ladder (BoosterRail) for this frame. Valid while <see cref="SteerCamera"/>.</summary>
+        public TrajectoryPlan RailPlan { get; private set; }
+
+        /// <summary>Mission clock at separation of a shown (planned) landing; NaN before, or for a lost stage, whose clock
+        /// the HUD never reads.</summary>
+        public double SeparatedAt => started && landing != null && landing.ShowsLanding ? landing.SeparatedAt : double.NaN;
+        /// <summary>The shown booster's own clock (0 at separation); NaN when <see cref="SeparatedAt"/> is.</summary>
+        public double BoosterT => double.IsNaN(SeparatedAt) ? double.NaN : landing.Body.T;
+
+        /// <summary>The warp the booster wants now (BoosterWarp): FlightDriver's ascent warp keeps its pace while the camera follows it.</summary>
+        public double BoosterWarpFactor { get; private set; } = CoastWarp.Off;
+
+        /// <summary>The warp the booster actually flew at last frame, for the HUD chip while the HUD reads it.</summary>
+        public double WarpShown { get; private set; } = CoastWarp.Off;
+
+        readonly BoosterRail rail = new BoosterRail();
+
         public void Bind(FinCluster finCluster, StrutCluster legCluster, VisualElement flightHud)
         {
             fins = finCluster;
@@ -174,6 +195,10 @@ namespace Kestrel.Slice
             lastCue = LandingCoachCue.None;
             skill = null;
             manualBurn.Reset();
+            rail.Reset();
+            BoosterWarpFactor = WarpShown = CoastWarp.Off;
+            RailPlan = null;
+            Dock = default;
             if (landing != null) landing.Release();
             if (staging != null) staging.SetRecoveryOwnsBooster(false);
             if (fins != null) fins.enabled = true;
@@ -220,8 +245,18 @@ namespace Kestrel.Slice
             // #79: the sink is the flight sink, so the touchdown announces its camera beat (the slow-motion
             // touchdown) as the batch flight already does.
             bool wasDown = landing.Touched;
-            bool keeping = landing.WatchOrConclude(flight.Result != null && !flight.Running, flight.Lost, canWatch, dt, Stick(), flight.CinematicSink);
+            bool ascentOver = flight.Result != null && !flight.Running;
+            bool keeping = landing.WatchOrConclude(ascentOver, flight.Lost, canWatch, dt, Stick(), flight.CinematicSink);
+            // Booster return pacing (BoosterWarp): with the ascent over, the coast and the high fall run ×10 on the same
+            // fixed steps; the burns' ignitions, the grid-fin window and the landing burn stay ×1. While the ascent still
+            // runs, FlightDriver warps both stages together (BoosterWarp → CoastWarpState) and CatchUp adds the extra.
+            var before = landing.Sample();
+            BoosterWarpFactor = BoosterWarp.Factor(before, landing.PhaseAge, flight.WarpOff);
+            double warped = 0;
+            if (keeping && ascentOver && dt > 0f && BoosterWarpFactor > CoastWarp.Off && !landing.Touched)
+                warped = landing.Warp(Math.Min(dt, 0.1) * (BoosterWarpFactor - 1), Stick(), flight.CinematicSink, flight.WarpOff);
             var sample = landing.Step(dt, Stick(), flight.CinematicSink);
+            WarpShown = ascentOver ? (warped > 0 ? BoosterWarpFactor : CoastWarp.Off) : flight.Warp;
             ReportWatchdog.ShownLandingT = keeping && !landing.Touched ? sample.T : double.NaN;
             // The touchdown and its score stay on screen for a moment before the card covers them.
             if (!wasDown && landing.Touched && landing.ShowsLanding && canWatch && dt > 0f && !flight.CaptureClock)
@@ -244,6 +279,8 @@ namespace Kestrel.Slice
             Call(pic, sample);
             SteerCamera = pic.Follow && RecoveryViews.StillShowing(sample.Phase, downAge);
             HudReadout = BoosterHud.Read(sample, craft, landing.UnappliedDeckOffsetM);
+            Dock = landing.ShowsLanding ? BoosterDescent.Dock(sample, craft.Mode) : default;
+            RailPlan = landing.ShowsLanding ? rail.Plan(landing.TrimMarks(), landing.SeparatedAt, sample, craft.Mode) : null;
             AimInset(pic.Inset && !SteerCamera, sample);
         }
 
@@ -271,7 +308,25 @@ namespace Kestrel.Slice
         public void CatchUp(double seconds)
         {
             if (HoldForCapture || Held || !armed || !started || landing == null || flight == null) return;
-            landing.CatchUp(seconds, Stick(), flight.CinematicSink);
+            var phase = landing.Body.Phase;
+            if (phase == RecoveryPhase.Boostback || phase == RecoveryPhase.Coast) landing.CatchUp(seconds, Stick(), flight.CinematicSink);
+            // Past the coast the booster keeps the warped ascent's pace only where its own warp allows (BoosterWarp):
+            // the entry burn's ignition, the grid-fin window and the landing burn stay on presented time.
+            else landing.Warp(seconds, Stick(), flight.CinematicSink, flight.WarpOff);
+        }
+
+        /// <summary>The dock's "Skip to landing burn": fly the rest of the fall now (BoosterLanding.SkipToLandingBurn).</summary>
+        public bool SkipToLandingBurn()
+        {
+            if (HoldForCapture || Held || !armed || !started || landing == null || flight == null || !landing.ShowsLanding) return false;
+            return landing.SkipToLandingBurn(Stick(), flight.CinematicSink);
+        }
+
+        /// <summary>The dock's Fins ◀ (−1) / Fins ▶ (+1) in the grid-fin window (BoosterLanding.TrimFins).</summary>
+        public bool TrimFins(int dir)
+        {
+            if (HoldForCapture || Held || !armed || !started || landing == null) return false;
+            return landing.TrimFins(dir);
         }
 
         public void Aim(Camera cam, float groundY) => Aim(cam, groundY, 0f, 0f);
@@ -326,8 +381,8 @@ namespace Kestrel.Slice
         readonly Vector3[] framePts = new Vector3[16];
 
         /// <summary>The booster's drawn bounds (8 corners), the point <see cref="BelowHeights"/> under it (not below the
-        /// sea or deck), and on wide / iPad aspects the live Haven deck so it stays above the bottom controls
-        /// through the whole landing burn.</summary>
+        /// sea or deck), and the live deck (Haven, or the pad's landing slab) so it stays above the bottom controls: through
+        /// the whole landing burn on wide / iPad aspects, and on phones on the final approach (RecoveryCameraFloor.FrameDeck).</summary>
         int FramePoints(float groundY, float h, float aspect)
         {
             staging.Booster.GetComponentsInChildren(false, boosterRenderers);
@@ -343,7 +398,9 @@ namespace Kestrel.Slice
                 framePts[n++] = new Vector3((i & 1) == 0 ? mn.x : mx.x, (i & 2) == 0 ? mn.y : mx.y, (i & 4) == 0 ? mn.z : mx.z);
             float floorY = Mathf.Max(groundY, mn.y - BelowHeights * h);
             framePts[n++] = new Vector3(bounds.center.x, floorY, bounds.center.z);
-            if (IncludeDeckInFrame(aspect) && deck != null && deck.gameObject.activeInHierarchy && n + 3 <= framePts.Length)
+            var now = landing != null ? landing.Sample() : default;
+            bool frameDeck = RecoveryCameraFloor.FrameDeck(IncludeDeckInFrame(aspect), now.Alt, now.MissM - (landing != null ? landing.UnappliedDeckOffsetM : 0));
+            if (frameDeck && deck != null && deck.gameObject.activeInHierarchy && n + 3 <= framePts.Length)
             {
                 var c = deck.position;
                 float r = Mathf.Abs(deck.lossyScale.x) * 0.5f;
@@ -461,21 +518,14 @@ namespace Kestrel.Slice
 
         void PoseHardware(in RecoverySample sample)
         {
+            // Grid fins fold flat up the skin and swing out to horizontal as the GRID FINS call deploys them; the legs lie
+            // up the skin and swing down and out, feet level with the engine, before touchdown (BoosterHardware).
             float fin = (float)sample.Fins;
             float leg = (float)sample.Legs01;
             for (int i = 0; i < finBits.Length; i++)
-            {
-                if (finBits[i] == null) continue;
-                float outRad = Mathf.Lerp(0.15f, 1.15f, fin);
-                finBits[i].localRotation = Quaternion.Euler(0f, i * 90f, 0f) * Quaternion.Euler(0f, 0f, -70f * (1f - fin));
-                finBits[i].localScale = new Vector3(0.12f, 0.08f, outRad);
-            }
+                if (finBits[i] != null) finBits[i].localRotation = Quaternion.Euler(0f, BoosterHardware.FinYawDeg(i), 0f) * Quaternion.Euler(0f, 0f, BoosterHardware.FinAngleDeg(fin));
             for (int i = 0; i < legBits.Length; i++)
-            {
-                if (legBits[i] == null) continue;
-                float fold = Mathf.Lerp(8f, 58f, leg);
-                legBits[i].localRotation = Quaternion.Euler(0f, i * 90f, 0f) * Quaternion.Euler(fold, 0f, 0f);
-            }
+                if (legBits[i] != null) legBits[i].localRotation = Quaternion.Euler(0f, BoosterHardware.LegYawDeg(i), 0f) * Quaternion.Euler(0f, 0f, -BoosterHardware.LegAngleDeg(leg));
         }
 
         void PosePlume(in RecoverySample sample)
@@ -750,22 +800,41 @@ namespace Kestrel.Slice
             float top = 8f, bot = 0.4f;
             var filter = vis.GetComponent<MeshFilter>();
             baseBelowPivot = 0f;
+            for (int i = 0; i < 4; i++) { finBits[i] = null; legBits[i] = null; }
             if (filter != null && filter.sharedMesh != null)
             {
                 baseBelowPivot = BaseBelowPivot(vis == pivot ? 0f : vis.localPosition.y, filter.sharedMesh.bounds.min.y);
                 top = filter.sharedMesh.bounds.max.y - 0.4f;
                 bot = filter.sharedMesh.bounds.min.y + 0.6f;
             }
+            // Playtest build 66: the fins and legs were cubes on the stage's axis, inside the tube, so the booster read as a
+            // plain white tube. They hinge on the skin now, sized from the stage's diameter (BoosterHardware), in dark metal.
+            float radius = filter != null && filter.sharedMesh != null
+                ? Mathf.Max(filter.sharedMesh.bounds.extents.x, filter.sharedMesh.bounds.extents.z) : 1.8f;
+            if (craft.DiameterM > 0.2) radius = (float)craft.DiameterM * 0.5f;
+            float meshTop = filter != null && filter.sharedMesh != null ? filter.sharedMesh.bounds.max.y : top + 0.4f;
+            float meshBot = filter != null && filter.sharedMesh != null ? filter.sharedMesh.bounds.min.y : bot - 0.6f;
+            var dims = BoosterHardware.Size(radius, meshTop - meshBot);
+            var finMat = Tinted(src, new Color(0.20f, 0.21f, 0.23f));
+            var legMat = Tinted(src, new Color(0.09f, 0.09f, 0.10f));
             for (int i = 0; i < 4; i++)
             {
-                finBits[i] = MakeBit("GridFin", hotMat).transform;
-                finBits[i].SetParent(vis, false);
-                finBits[i].localPosition = new Vector3(0f, top, 0f);
-                legBits[i] = MakeBit("Leg", hotMat).transform;
-                legBits[i].SetParent(vis, false);
-                legBits[i].localPosition = new Vector3(0f, bot, 0f);
-                legBits[i].localScale = new Vector3(0.12f, 2.4f, 0.12f);
+                if (craft.GridFins)
+                {
+                    var hinge = Hinge("GridFin", vis, BoosterHardware.FinYawDeg(i), radius, meshTop - dims.FinLen - dims.FinBelowTop);
+                    foreach (var bar in BoosterHardware.FinBars(dims))
+                        Bar(hinge, finMat, new Vector3(bar.CX, bar.CY, bar.CZ), new Vector3(bar.SX, bar.SY, bar.SZ));
+                    finBits[i] = hinge;
+                }
+                if (craft.Legs)
+                {
+                    var hinge = Hinge("Leg", vis, BoosterHardware.LegYawDeg(i), radius, meshBot + dims.LegHingeAboveBase);
+                    Bar(hinge, legMat, new Vector3(0f, dims.LegLen * 0.5f, 0f), new Vector3(dims.LegThick, dims.LegLen, dims.LegThick));
+                    Bar(hinge, legMat, new Vector3(0f, dims.LegLen, 0f), new Vector3(dims.FootSize, dims.LegThick * 0.6f, dims.FootSize));
+                    legBits[i] = hinge;
+                }
             }
+            PoseHardware(default);
             var flame = MakeBit("LandingPlume", hotMat);
             flame.transform.SetParent(vis, false);
             plume = flame.transform;
@@ -806,6 +875,42 @@ namespace Kestrel.Slice
             var go = MakeBit("Haven", deckMat);
             go.transform.localScale = new Vector3((float)RecoverySim.DeckRadiusM * 2f, 0.35f, (float)RecoverySim.DeckRadiusM * 2f);
             deck = go.transform;
+        }
+
+        Transform Hinge(string label, Transform parent, float yawDeg, float radius, float y)
+        {
+            var go = new GameObject(label);
+            go.layer = gameObject.layer;
+            owned.Add(go);
+            var t = go.transform;
+            t.SetParent(parent, false);
+            t.localPosition = Quaternion.Euler(0f, yawDeg, 0f) * new Vector3(radius, y, 0f);
+            return t;
+        }
+
+        void Bar(Transform hinge, UnityEngine.Material mat, Vector3 center, Vector3 size)
+        {
+            var bit = MakeBit(hinge.name + "Bar", mat).transform;
+            bit.SetParent(hinge, false);
+            bit.localPosition = center;
+            bit.localScale = size;
+        }
+
+        UnityEngine.Material Tinted(MeshRenderer src, Color color)
+        {
+            UnityEngine.Material mat = null;
+            if (src != null && src.sharedMaterial != null) mat = new UnityEngine.Material(src.sharedMaterial);
+            else
+            {
+                var shader = Shader.Find("Sprites/Default");
+                if (shader == null) shader = Shader.Find("Unlit/Color");
+                if (shader != null) mat = new UnityEngine.Material(shader);
+            }
+            if (mat == null) return null;
+            owned.Add(mat);
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            return mat;
         }
 
         GameObject MakeBit(string label, UnityEngine.Material mat)

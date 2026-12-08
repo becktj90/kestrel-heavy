@@ -42,16 +42,16 @@ namespace Kestrel.Core.Tests
             Assert.That(r.Fuel.Key, Is.EqualTo("FUEL"));
             Assert.That(r.Fuel.Value, Is.EqualTo("15%"));
             Assert.That(r.Fuel.Tone, Is.EqualTo(BoosterHudTone.Amber), "15% is low fuel");
-            Assert.That(r.Target.Key, Is.EqualTo("TO DECK"));
+            Assert.That(r.Target.Key, Is.EqualTo("TO HAVEN"), "says which landing spot (build 66: TO DECK / TO PAD)");
             Assert.That(r.Target.Value, Is.EqualTo("12 m"), "distance, short or long");
             Assert.That(r.Alt.Spoken, Is.EqualTo("Booster height 40 metres."));
             Assert.That(r.Vertical.Spoken, Is.EqualTo("Booster coming down 6 metres a second."));
             Assert.That(r.Fuel.Spoken, Is.EqualTo("Landing fuel 15 percent left."));
-            Assert.That(r.Target.Spoken, Is.EqualTo("Landing deck 12 metres away."));
+            Assert.That(r.Target.Spoken, Is.EqualTo("Haven deck 12 metres away."));
             for (int i = 0; i < BoosterHudReadout.Count; i++)
             {
                 Assert.That(r[i].Value, Does.Not.Contain("km/s").And.Not.Contain("kPa"), "no ascent units at the deck");
-                Assert.That(r[i].Key.Length, Is.LessThanOrEqualTo(7), "short kid-readable keys fit the 4-cell strip");
+                Assert.That(r[i].Key.Length, Is.LessThanOrEqualTo(8), "short kid-readable keys fit the 4-cell strip (FlightHudLayoutTests sweeps the widths)");
             }
         }
 
@@ -67,7 +67,7 @@ namespace Kestrel.Core.Tests
             Assert.That(r.Fuel.Value, Is.EqualTo("90%"));
             Assert.That(r.Fuel.Tone, Is.EqualTo(BoosterHudTone.Green));
             Assert.That(r.Target.Value, Is.EqualTo("48.0 km"));
-            Assert.That(r.Target.Spoken, Is.EqualTo("Landing deck 48.0 kilometres away."));
+            Assert.That(r.Target.Spoken, Is.EqualTo("Haven deck 48.0 kilometres away."));
         }
 
         [Test]

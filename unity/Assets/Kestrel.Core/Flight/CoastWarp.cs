@@ -16,6 +16,9 @@ namespace Kestrel.Core.Flight
         public int OpenCalls;
         /// <summary>The camera follows the returning booster (RecoveryShow.SteerCamera).</summary>
         public bool CameraOnBooster;
+        /// <summary>The booster return's own warp (BoosterWarp.Factor) while the camera follows it. Above ×1 the ascent
+        /// may warp with it (never faster), so both stages stay on one mission clock; ×1 or unset holds ×1 as before.</summary>
+        public double BoosterWarp;
         /// <summary>A cinematic slow-mo is on (presentation scale not 1).</summary>
         public bool SlowMo;
         /// <summary>The player turned warp off (<see cref="TimeWarpSetting"/> Off).</summary>
@@ -49,14 +52,17 @@ namespace Kestrel.Core.Flight
 
         /// <summary>A blocker that holds ×1 whatever the clear time ahead.</summary>
         public static bool Blocked(in CoastWarpState s)
-            => s.Disabled || s.SlowMo || s.CameraOnBooster || s.OpenCalls > 0 || s.NarrationBusy;
+            => s.Disabled || s.SlowMo || (s.CameraOnBooster && !(s.BoosterWarp > Off)) || s.OpenCalls > 0 || s.NarrationBusy;
 
         public static double Factor(in CoastWarpState s)
         {
             if (Blocked(s)) return Off;
             double next = s.SecondsToNext;
             if (double.IsNaN(next) || next < LeadS) return Off;
-            return next < FarS ? Slow : Fast;
+            double f = next < FarS ? Slow : Fast;
+            // Following the booster: the ascent keeps the booster's pace, so the two clocks stay in step.
+            if (s.CameraOnBooster && s.BoosterWarp < f) f = s.BoosterWarp >= Slow ? Slow : Off;
+            return f;
         }
 
         public static int StepCap(double factor) => factor > Off ? WarpStepCap : BaseStepCap;
@@ -150,7 +156,7 @@ namespace Kestrel.Core.Flight
         }
 
         /// <summary>One rendered frame. Returns the physics steps run.</summary>
-        public int Advance(double frameS, double presentationScale, bool cameraOnBooster, bool narrationBusy = false)
+        public int Advance(double frameS, double presentationScale, bool cameraOnBooster, bool narrationBusy = false, double boosterWarp = 0)
         {
             var sim = flight.Sim;
             MecoThisFrame = false;
@@ -162,6 +168,7 @@ namespace Kestrel.Core.Flight
                 // Soft prompts too (STAGE, max-Q): the player must be able to tap them at ×1.
                 OpenCalls = dir != null ? dir.PromptCount : 0,
                 CameraOnBooster = cameraOnBooster,
+                BoosterWarp = boosterWarp,
                 SlowMo = presentationScale != 1,
                 Disabled = Disabled,
                 NarrationBusy = narrationBusy,

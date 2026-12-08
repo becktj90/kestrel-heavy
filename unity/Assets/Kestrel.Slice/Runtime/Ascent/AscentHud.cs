@@ -30,6 +30,14 @@ namespace Kestrel.Slice
         readonly string[] ascentVal = new string[CellCount];
         readonly Color[] ascentInk = new Color[CellCount];
         BoosterHudReadout? booster;
+        // While the HUD reads a planned landing's booster: its dock (status line, Skip to landing burn, Fins ◀ / ▶) and
+        // its milestone ladder (BoosterRail). Null in ascent focus.
+        BoosterDock? boosterDock;
+        TrajectoryPlan boosterRail;
+        /// <summary>SliceApp: "Skip to landing burn" (RecoveryShow.SkipToLandingBurn).</summary>
+        public System.Func<bool> BoosterSkip;
+        /// <summary>SliceApp: Fins ◀ (−1) / Fins ▶ (+1) (RecoveryShow.TrimFins).</summary>
+        public System.Func<int, bool> BoosterFins;
         /// <summary>SliceApp, with the board verdict: true while it reads "On track" (HealthChip.Shown).</summary>
         public bool OnTrack { get; set; }
         Button primary, alternate, skip, assist, stageSkip, nudgeDown, nudgeUp, info;
@@ -161,6 +169,8 @@ namespace Kestrel.Slice
             trajectory.Reset();
             fedEvents = 0;
             booster = null;
+            boosterDock = null;
+            boosterRail = null;
             root = null;
             actions = null;
             dockSpacer = null;
@@ -1118,10 +1128,16 @@ namespace Kestrel.Slice
             }
             PaintFocus();
             FeedTrajectory(director, alt, speed, q);
-            if (plot != null) plot.Apply(trajectory.At(RecoveryLog.RailClock(flight.SimTime), alt, speed), upp);
+            // Booster focus: the ladder lists the booster's stops (BoosterRail) and highlights the one it is at, not SECO.
+            if (plot != null)
+            {
+                if (boosterRail != null) plot.Apply(boosterRail, upp, false);
+                else plot.Apply(trajectory.At(RecoveryLog.RailClock(flight.SimTime), alt, speed), upp);
+            }
             var score = director.Score();
             if (medal != null)
-                medal.text = FlightVerdict.InFlightMedalLine; // DECISIONS #83: no medal named until the flight passes
+                medal.text = boosterDock.HasValue ? boosterDock.Value.Status   // what the booster is doing and what to do
+                    : FlightVerdict.InFlightMedalLine; // DECISIONS #83: no medal named until the flight passes
             // No call is open during the departure burn: the dock is the burn's counter and its skip.
             // A soft prompt (STAGE, max-Q) gives way to a running skip: the skip flies through it and it resolves itself
             // (auto-stage at burnout, the design's own throttle), and the tap-to-cancel stays on screen.
@@ -1232,6 +1248,13 @@ namespace Kestrel.Slice
                     stageSkip.text = DepartureBurnShow.SkipLabel;
                     stageSkip.tooltip = "Skip to the end of the burn and the results. The burn is already worked out.";
                 }
+                else if (boosterDock.HasValue)
+                {
+                    // Booster focus: the skip is the booster's own, distinct from skipping the whole stage.
+                    stageSkip.style.display = boosterDock.Value.ShowSkip ? DisplayStyle.Flex : DisplayStyle.None;
+                    stageSkip.text = BoosterDescent.SkipLabel;
+                    stageSkip.tooltip = BoosterDescent.SkipTip;
+                }
                 else if (show)
                 {
                     stageSkip.text = skipping ? "Skipping…" : "Skip to next stage";
@@ -1263,6 +1286,21 @@ namespace Kestrel.Slice
             {
                 if (nudgeDown != null) nudgeDown.tooltip = "Pitch the planned kick down one degree.";
                 if (nudgeUp != null) nudgeUp.tooltip = "Pitch the planned kick up one degree.";
+            }
+            if (boosterDock.HasValue && !prompt)
+            {
+                // Grid-fin window: the nudge row is the fins, for every player (the MISS cell shows each tap).
+                bool fins = boosterDock.Value.ShowFins;
+                if (nudgeRow != null) nudgeRow.style.display = fins ? DisplayStyle.Flex : DisplayStyle.None;
+                nudgeRowOpen = fins;
+                foreach (var b in new[] { nudgeDown, nudgeUp })
+                {
+                    if (b == null) continue;
+                    b.style.display = fins ? DisplayStyle.Flex : DisplayStyle.None;
+                    b.SetEnabled(fins);
+                }
+                if (nudgeDown != null) { nudgeDown.text = BoosterDescent.FinsLeft; nudgeDown.tooltip = BoosterDescent.FinsLeftTip; }
+                if (nudgeUp != null) { nudgeUp.text = BoosterDescent.FinsRight; nudgeUp.tooltip = BoosterDescent.FinsRightTip; }
             }
             if (caption != null)
                 caption.text = AscentNotes.Caption;
@@ -1807,6 +1845,14 @@ namespace Kestrel.Slice
         /// null otherwise. Applies at once: the strip reads ALT / DOWN / FUEL / TO DECK and the upper stage's health
         /// tabs hide (visibility, so no row moves); null brings back the last ascent reading and the tabs.
         /// </summary>
+        /// <summary>SliceApp, every flight frame: the booster's dock and ladder while the HUD reads a planned landing's
+        /// booster, null otherwise (ascent focus, or a lost stage).</summary>
+        public void SetBoosterDock(BoosterDock? dock, TrajectoryPlan rail)
+        {
+            boosterDock = dock;
+            boosterRail = dock.HasValue ? rail : null;
+        }
+
         public void SetBooster(BoosterHudReadout? readout)
         {
             booster = readout;
@@ -2310,6 +2356,12 @@ namespace Kestrel.Slice
         void OnStageSkip()
         {
             if (flight == null) return;
+            if (boosterDock.HasValue && boosterDock.Value.ShowSkip && !flight.BurnPlaying)
+            {
+                BoosterSkip?.Invoke();
+                Present(flight);
+                return;
+            }
             if (flight.Skipping) flight.CancelSkip();
             else flight.StartSkip();
             Present(flight);
@@ -2339,7 +2391,14 @@ namespace Kestrel.Slice
 
         void Nudge(double delta)
         {
-            if (flight == null || flight.Decisions == null) return;
+            if (flight == null) return;
+            if (boosterDock.HasValue && boosterDock.Value.ShowFins)
+            {
+                BoosterFins?.Invoke(delta < 0 ? -1 : 1);
+                Present(flight);
+                return;
+            }
+            if (flight.Decisions == null) return;
             flight.Decisions.NudgePitch(delta);
             Present(flight);
         }
@@ -2405,12 +2464,13 @@ namespace Kestrel.Slice
                 Add(labels);
             }
 
-            public void Apply(TrajectoryPlan next, float unitsPerPoint)
+            /// <param name="remember">False for the booster ladder: the ghost marker remembers the ascent's rail only.</param>
+            public void Apply(TrajectoryPlan next, float unitsPerPoint, bool remember = true)
             {
                 plan = next ?? new TrajectoryPlan();
                 upp = unitsPerPoint > 0.5f ? unitsPerPoint : 1f;
                 string missionId = GameSession.Current != null ? GameSession.Current.MissionId : null;
-                FlightGhost.RememberLive(missionId, plan);
+                if (remember) FlightGhost.RememberLive(missionId, plan);
                 ghostAlong = float.NaN;
                 if (FlightGhost.TryFor(missionId, out float fail, out float peak))
                     ghostAlong = !float.IsNaN(fail) ? fail : peak;

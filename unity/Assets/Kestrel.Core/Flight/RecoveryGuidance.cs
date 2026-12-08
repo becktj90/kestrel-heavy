@@ -197,12 +197,14 @@ namespace Kestrel.Core.Flight
             {
                 // Unpowered: nose along the flight path, with fin lift toward Haven. Falling, a positive angle of attack
                 // pushes the stage east; climbing, west. The lean grows with the miss so the stage does not hunt.
+                // The player's grid-fin trim moves the point the fall is steered to (0 on Auto-assist).
+                double steer = miss - body.FinTrimM;
                 double alpha = 0;
-                if (Math.Abs(miss) > 4)
+                if (Math.Abs(steer) > 4)
                 {
-                    double want = miss > 0 ? -1 : 1; // falling: a positive miss wants westward lift
+                    double want = steer > 0 ? -1 : 1; // falling: a positive miss wants westward lift
                     if (radial > 0) want = -want;
-                    double u = Math.Abs(miss) / 1500;
+                    double u = Math.Abs(steer) / 1500;
                     if (u > 1) u = 1;
                     alpha = 0.38 * want * u;
                 }

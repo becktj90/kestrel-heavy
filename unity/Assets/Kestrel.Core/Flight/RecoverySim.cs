@@ -26,6 +26,12 @@ namespace Kestrel.Core.Flight
         /// <summary>How fast the player's TILT is moving the aim point this step (m/s, + east), so the burn leads it
         /// instead of trailing it and overshooting when the thumb lets go.</summary>
         public double AimRateMps;
+        /// <summary>The player's grid-fin trim (m, + east): Fins ◀ / ▶ in the grid-fin window move the point the descent
+        /// and then the landing burn fly to. 0 on Auto-assist, so a hands-off landing is unchanged.</summary>
+        public double FinTrimM;
+        /// <summary>The wind side (−1 / +1), fixed by the player's first Fins tap so the trim is made against a known side;
+        /// 0 until then, and the burn picks it as it opens, exactly as before (a hands-off landing is unchanged).</summary>
+        public int WindSide;
     }
 
     public static class RecoverySim
@@ -54,6 +60,12 @@ namespace Kestrel.Core.Flight
         /// <summary>The furthest the aim point can be trimmed: past the deck's edge, so steering the wrong way all
         /// the way down misses, softly and upright.</summary>
         public const double TrimLimitM = 48;
+
+        /// <summary>The grid-fin window: below this height on the final unpowered fall the player trims the aim with the
+        /// fins and the presentation runs at ×1 (BoosterWarp). About eight seconds of fall at the speed the stage falls there.</summary>
+        public const double FinWindowTopM = 2000;
+        /// <summary>One tap of Fins ◀ / ▶ moves the aim point this far (m). Three taps take out the wind drift.</summary>
+        public const double FinTrimStepM = 4;
 
         public static bool Offered(string mode) => mode == "barge" || mode == "rtls";
 
@@ -226,15 +238,41 @@ namespace Kestrel.Core.Flight
                 body.Phase = RecoveryPhase.Down;
         }
 
-        /// <summary>The landing burn opens: the wind drift goes on the side the stage is already heading to.</summary>
+        /// <summary>The landing burn opens: the wind drift goes on the side fixed at the grid-fin window (or, when the burn
+        /// opens above it, the side the stage is already heading to), plus the player's grid-fin trim.</summary>
         static void OpenAim(ref RecoveryBody body)
+        {
+            int side = body.WindSide != 0 ? body.WindSide : WindSideNow(body);
+            double aim = side * WindDriftM + body.FinTrimM;
+            if (aim > TrimLimitM) aim = TrimLimitM;
+            else if (aim < -TrimLimitM) aim = -TrimLimitM;
+            body.AimOffsetM = aim;
+            body.AimSet = true;
+            body.AimT = body.T;
+        }
+
+        /// <summary>The side the stage is heading to relative to the moving deck (−1 west, +1 east): the side the
+        /// uncorrected wind drift goes on.</summary>
+        public static int WindSideNow(in RecoveryBody body)
         {
             RecoveryFrames.Split(body.X, body.Y, body.Vx, body.Vy, out double east, out _);
             double off = Arc(body) - body.BargeArc - LandingBurnDirector.DeckOffsetM(body.T, body.SwellAmpM);
             double heading = off + LandingCoach.LeadSec * (east - LandingCoach.DeckSpeed(body.T, body.SwellAmpM));
-            body.AimOffsetM = heading < 0 ? -WindDriftM : WindDriftM;
-            body.AimSet = true;
-            body.AimT = body.T;
+            return heading < 0 ? -1 : 1;
+        }
+
+        /// <summary>Fins ◀ / ▶: move the aim point one <see cref="FinTrimStepM"/> west (−1) or east (+1), only on the final
+        /// unpowered fall inside the grid-fin window. False when the tap does nothing (wrong phase, at the limit).</summary>
+        public static bool TrimFins(ref RecoveryBody body, int dir)
+        {
+            if (dir == 0 || body.Phase != RecoveryPhase.Descent || !(Altitude(body) < FinWindowTopM)) return false;
+            double next = body.FinTrimM + Math.Sign(dir) * FinTrimStepM;
+            if (next > TrimLimitM) next = TrimLimitM;
+            else if (next < -TrimLimitM) next = -TrimLimitM;
+            if (next == body.FinTrimM) return false;
+            if (body.WindSide == 0) body.WindSide = WindSideNow(body);
+            body.FinTrimM = next;
+            return true;
         }
 
         /// <summary>The share of the aim offset the burn is flying to now (0..1).</summary>
@@ -305,6 +343,10 @@ namespace Kestrel.Core.Flight
                 FuelEmpty = body.FuelEmpty || body.Prop <= 1e-6,
                 HasAim = body.AimSet,
                 AimM = body.AimOffsetM,
+                FinTrimM = body.FinTrimM,
+                // In the grid-fin window the side is shown live (the one the burn would pick now) until a Fins tap fixes it.
+                WindSide = body.WindSide != 0 ? body.WindSide
+                    : body.Phase == RecoveryPhase.Descent && alt < FinWindowTopM ? WindSideNow(body) : 0,
             };
         }
 

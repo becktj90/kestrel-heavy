@@ -205,6 +205,9 @@ namespace Kestrel.Slice
         public event Action<int, float> WarpWillDrop;
         /// <summary>PR5: set each frame by the app while the camera follows the returning booster (RecoveryShow.SteerCamera); warp holds ×1.</summary>
         public bool CameraOnBooster { get; set; }
+        /// <summary>The booster return's warp (RecoveryShow.BoosterWarpFactor) while the camera follows it: the ascent may
+        /// warp with it, never faster (CoastWarpState.BoosterWarp). 0 / 1 holds ×1 as before.</summary>
+        public double BoosterWarp { get; set; }
         /// <summary>PR5: the player's warp switch. True keeps real time. Launch reads it from kh.flight.timewarp (TimeWarpSetting).</summary>
         public bool WarpOff { get; set; }
         public double OriginX { get; private set; }   // floating origin in pad-local metres (double)
@@ -423,7 +426,7 @@ namespace Kestrel.Slice
             {
                 warp.Disabled = WarpOff;
                 double warpFrom = Sim.T;
-                warp.Advance(Math.Min(frame, 0.1f), Kestrel.Kit.CinematicEvents.PresentationScale, CameraOnBooster, NarrationBusy);
+                warp.Advance(Math.Min(frame, 0.1f), Kestrel.Kit.CinematicEvents.PresentationScale, CameraOnBooster, NarrationBusy, CameraOnBooster ? BoosterWarp : 0);
                 if (warp.MecoThisFrame) Meco = true;
                 if (warp.Factor > 1) WarpedAheadSimS = Math.Max(0, Sim.T - warpFrom - Math.Min(frame, 0.1f));
                 clock = warp.Clock;

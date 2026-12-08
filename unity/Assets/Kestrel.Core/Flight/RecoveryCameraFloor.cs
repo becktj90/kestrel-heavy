@@ -20,5 +20,21 @@ namespace Kestrel.Core.Flight
 
         /// <summary>The lowest camera y: <see cref="Surface"/> plus <see cref="Clearance"/>.</summary>
         public static float MinCameraY(float groundY, float deckTopY) => Surface(groundY, deckTopY) + Clearance;
+
+        /// <summary>Phones frame the landing deck (Haven at sea, the pad's landing slab on a return) once the booster is
+        /// this low on its final approach: the landing burn opens a few hundred metres up, so the deck and the water
+        /// round it are in the shot for the whole burn instead of only the last booster heights (playtest build 66).</summary>
+        public const double DeckFrameAltM = 600;
+        /// <summary>...and the deck is at most this far off horizontally (a stage still far off keeps the tight follow).</summary>
+        public const double DeckFrameGapM = 400;
+
+        /// <summary>Whether the follow shot keeps the deck in its fit band: always on a wide (iPad) frame, and on a phone
+        /// on the final approach (<see cref="DeckFrameAltM"/>, <see cref="DeckFrameGapM"/>).</summary>
+        public static bool FrameDeck(bool wideAspect, double altM, double gapM)
+        {
+            if (wideAspect) return true;
+            if (double.IsNaN(altM) || double.IsNaN(gapM)) return false;
+            return altM <= DeckFrameAltM && Math.Abs(gapM) <= DeckFrameGapM;
+        }
     }
 }
