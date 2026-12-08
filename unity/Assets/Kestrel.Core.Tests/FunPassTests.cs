@@ -245,6 +245,51 @@ namespace Kestrel.Core.Tests
             Assert.AreEqual(StageTapGrade.None, reduced.CutGrade);
         }
 
+        [Test]
+        public void Burn_SkipDuringIgnition_NeverOffered_NoCheck()
+        {
+            // Review fix: the CUT OFF prompt only appears once the burn is Burning. A skip in the 1.2 s ignition never
+            // showed it, so it must not count as a missed (Auto) skill check.
+            var show = new DepartureBurnShow();
+            show.Arm(Gto(3000), false);
+            show.Tick(0.05, false);
+            Assert.AreEqual(DepartureShowPhase.Ignition, show.Phase);
+            Assert.IsFalse(show.SkillOffered);
+            Run(show, DepartureBurnShow.IgnitionSeconds / 2);
+            Assert.AreEqual(DepartureShowPhase.Ignition, show.Phase);
+            Assert.IsFalse(show.SkillOffered);
+            Assert.IsNull(show.Prompt());
+            Assert.IsTrue(show.Skip());
+            Assert.AreEqual(DepartureShowPhase.Done, show.Phase);
+            Assert.IsFalse(show.SkillOffered);
+            Assert.AreEqual(StageTapGrade.None, show.CutGrade);
+        }
+
+        [Test]
+        public void Burn_OfferedTheFrameCutOffOpens()
+        {
+            var show = Burning(Gto(3000));
+            Assert.AreEqual(DepartureShowPhase.Burning, show.Phase);
+            Assert.IsTrue(show.CutoffOpen);
+            Assert.IsTrue(show.SkillOffered);
+            Assert.IsTrue(show.Skip());
+            Assert.AreEqual(StageTapGrade.Auto, show.CutGrade, "skipped once the prompt was up: Auto, a missed check");
+        }
+
+        [Test]
+        public void Burn_Spoken_OpensThenAnnouncesTheCutoffZone()
+        {
+            // VoiceOver (SkillCues speaks each change of Spoken once): the opening line, then "Cut off now." as the
+            // Good zone arrives.
+            var show = Burning(Gto(3000));
+            var open = show.Prompt().Value.Spoken;
+            StringAssert.StartsWith("Burning to apogee", open);
+            Run(show, DepartureBurnShow.BurningSeconds - DepartureBurnShow.GoodS - 0.3);
+            Assert.AreEqual(open, show.Prompt().Value.Spoken, "steady until the zone");
+            Run(show, 0.5);
+            Assert.AreEqual(DepartureBurnShow.SpokenCutNow, show.Prompt().Value.Spoken);
+        }
+
         // ---------------- the stars and the recap ----------------
 
         static SkillStarResult Stars(SkillFlight skill, double fuel = 0.2)

@@ -2540,6 +2540,7 @@ namespace Kestrel.Slice
             hVerdict.text = pulse.Verdict;
             if (ascentHud != null) ascentHud.OnTrack = pulse.Verdict == WebcastBoard.VerdictOnTrack;
             hPulse.text = pulse.Detail;
+            string skillLine = null;
             // B01 mission-status calls hear the board verdict (pulse.Verdict), only while the ascent itself flies.
             // The LIFTOFF banner below is a one-second visual overlay and is not a board verdict.
             if (flying && flight != null && flight.Sim != null && flight.Running && !flight.Coasting && !flight.Lost)
@@ -2556,6 +2557,7 @@ namespace Kestrel.Slice
                 hVerdict.text = "LIFTOFF";
                 // Fun pass: the RELEASE grade rides on the LIFTOFF banner's line.
                 if (hPulse != null) hPulse.text = liftoffToast.Empty ? "Clear of the tower" : liftoffToast.Title + " Clear of the tower.";
+                if (!liftoffToast.Empty) skillLine = liftoffToast.Title + " " + liftoffToast.Detail;
             }
             // Flight moments (fun review 2026-12): Mach 1, max-Q (CLOSE CALL near the airframe limit) and the Kármán
             // line take the banner the same way, after LIFTOFF and never over the coast climax, a loss or an alarm.
@@ -2578,8 +2580,12 @@ namespace Kestrel.Slice
                 {
                     hVerdict.text = toast.Title;
                     if (hPulse != null) hPulse.text = toast.Detail;
+                    skillLine = toast.Detail;
                 }
             }
+            // In flight the stages card shows only the banner (AscentHud hides h-pulse there: the card has no room for
+            // a sentence), so the grade's detail (timing, tip) goes on the dock's medal line, which is always on screen.
+            if (ascentHud != null) ascentHud.SkillLine = flying ? skillLine : null;
             // The transfer / departure burn owns the banner: the burn's name, then the cutoff call. AscentHud shows the
             // live counter in its dock; h-pulse carries it where the stages card does not hide it.
             if (flying && flight != null && flight.BurnPlaying)

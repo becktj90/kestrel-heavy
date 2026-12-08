@@ -33,6 +33,19 @@ namespace Kestrel.Slice
         // While the HUD reads a planned landing's booster: its dock (status line, Skip to landing burn, Fins ◀ / ▶) and
         // its milestone ladder (BoosterRail). Null in ascent focus.
         BoosterDock? boosterDock;
+
+        /// <summary>
+        /// Fun pass: the detail of the skill grade holding the banner (the RELEASE grade under LIFTOFF, a STAGE or max-Q
+        /// toast), null otherwise. SliceApp sets it each frame before <see cref="Present"/>. The stages card hides its
+        /// sentences (h-pulse) in flight, so the medal line carries it while it holds; booster focus keeps its status.
+        /// </summary>
+        public string SkillLine { get; set; }
+
+        /// <summary>The dock's medal line in flight: booster status, else the skill grade's detail, else the plain line.</summary>
+        public static string MedalLine(BoosterDock? dock, string skillLine) =>
+            dock.HasValue ? dock.Value.Status
+            : !string.IsNullOrEmpty(skillLine) ? skillLine
+            : FlightVerdict.InFlightMedalLine; // DECISIONS #83: no medal named until the flight passes
         TrajectoryPlan boosterRail;
         /// <summary>SliceApp: "Skip to landing burn" (RecoveryShow.SkipToLandingBurn).</summary>
         public System.Func<bool> BoosterSkip;
@@ -1143,14 +1156,13 @@ namespace Kestrel.Slice
             }
             var score = director.Score();
             if (medal != null)
-                medal.text = boosterDock.HasValue ? boosterDock.Value.Status   // what the booster is doing and what to do
-                    : FlightVerdict.InFlightMedalLine; // DECISIONS #83: no medal named until the flight passes
+                medal.text = MedalLine(boosterDock, SkillLine);
             // No call is open during the departure burn: the dock is the burn's counter and its skip.
             // A soft prompt (STAGE, max-Q) gives way to a running skip: the skip flies through it and it resolves itself
             // (auto-stage at burnout, the design's own throttle), and the tap-to-cancel stays on screen.
             bool prompt = prompts.Length > 0 && (!flight.BurnPlaying || prompts[0].Call == AscentCall.Burn)
                 && !(flight.Skipping && prompts[0].Soft);
-            cues.Tick(director, prompt ? prompts[0] : (AscentPrompt?)null);
+            cues.Tick(director, prompt ? prompts[0] : (AscentPrompt?)null, flight.Departure);
             if (!prompt)
             {
                 shown = default;
@@ -1254,7 +1266,10 @@ namespace Kestrel.Slice
                 if (burn)
                 {
                     // The live Δv and orbit take the medal line's two-line row; the flight's own calls are over.
-                    if (medal != null) medal.text = flight.Departure.Counter + "\n" + flight.Departure.Reach;
+                    // After a CUT OFF the line says where the burn stopped and the trim still to go.
+                    if (medal != null) medal.text = flight.Departure.PlayerCut
+                        ? flight.Departure.Reach + "\n" + SkillToastText.Cutoff(flight.Departure.CutGrade, flight.Departure.CutShortMps).Detail
+                        : flight.Departure.Counter + "\n" + flight.Departure.Reach;
                     stageSkip.text = DepartureBurnShow.SkipLabel;
                     stageSkip.tooltip = "Skip to the end of the burn and the results. The burn is already worked out.";
                 }

@@ -43,6 +43,8 @@ namespace Kestrel.Core.Flight
         public const string CutLabel = "CUT OFF";
         public const double WallSeconds = IgnitionSeconds + BurningSeconds + CutoffSeconds;
         public const string SkipLabel = "Skip burn";
+        /// <summary>Spoken as the burn enters the CUT OFF zones (Good and later).</summary>
+        public const string SpokenCutNow = "Cut off now.";
 
         public DepartureBurn Burn { get; private set; }
         public DepartureShowPhase Phase { get; private set; }
@@ -52,7 +54,8 @@ namespace Kestrel.Core.Flight
         /// <summary>Burn-time share where the player cut off; NaN when guidance did (or the burn was skipped).</summary>
         double cutAt = double.NaN;
 
-        /// <summary>The CUT OFF prompt opened on this burn (the skill check applies). Covered burns only, not Reduce Motion.</summary>
+        /// <summary>The CUT OFF prompt opened on this burn (the skill check applies): set when the burn first enters the
+        /// actionable Burning phase, never during ignition. Covered burns only, not Reduce Motion.</summary>
         public bool SkillOffered { get; private set; }
         /// <summary>The cutoff grade: Perfect / Great / Good / Early for a tap, Auto when guidance cut off or the burn was skipped.</summary>
         public StageTapGrade CutGrade { get; private set; }
@@ -92,18 +95,20 @@ namespace Kestrel.Core.Flight
         {
             if (Phase == DepartureShowPhase.Waiting)
             {
-                if (!blocked)
-                {
-                    Phase = DepartureShowPhase.Ignition;
-                    if (Burn.Covered) SkillOffered = true;
-                }
+                if (!blocked) Phase = DepartureShowPhase.Ignition;
                 return;
             }
             if (!Playing) return;
             wall = OrbitCoast.Advance(wall, wallDt, wallDt);
             if (wall >= WallSeconds - 1e-9) Finish("played");
             else if (wall >= IgnitionSeconds + BurningSeconds - 1e-9) { CutOffByGuidance(); Phase = DepartureShowPhase.Cutoff; }
-            else if (wall >= IgnitionSeconds - 1e-9) Phase = DepartureShowPhase.Burning;
+            else if (wall >= IgnitionSeconds - 1e-9)
+            {
+                Phase = DepartureShowPhase.Burning;
+                // The check applies only once CUT OFF is actually on screen: a skip during ignition (or a hitch that jumps
+                // straight past the burn) never showed the prompt, so it must not count as a missed skill check.
+                if (CutoffOpen) SkillOffered = true;
+            }
         }
 
         /// <summary>True while CUT OFF is on the HUD: burning toward a target the tanks can reach, no cut yet.</summary>
@@ -285,7 +290,11 @@ namespace Kestrel.Core.Flight
                 GreatStart = 1 - GreatS / BurningSeconds,
                 PerfectStart = 1 - PerfectS / BurningSeconds,
                 LeftS = left,
-                Spoken = "Burning to " + Target + ". Tap cut off just before the target.",
+                // Two lines, so VoiceOver hears the prompt open and again as the cutoff zones arrive (SkillCues speaks
+                // each change once).
+                Spoken = now == StageTapGrade.Early
+                    ? "Burning to " + Target + ". Tap cut off just before the target."
+                    : SpokenCutNow,
             };
             p.GreenStart = p.GreatStart;
             p.GreenEnd = 1;
