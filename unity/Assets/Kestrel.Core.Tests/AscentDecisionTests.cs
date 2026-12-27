@@ -354,13 +354,13 @@ namespace Kestrel.Core.Tests
                 strapOns = new StagePart { engine = "gg-kerolox", engineCount = 1, count = 2, crossfeed = false, propellant = "kerolox", propMass = 80000, diameter = 2, material = "al-2195" },
             };
             var catalog = Catalog.LoadFromRepo(Golden.Root);
-            var card = MissionBriefing.Load(Golden.Root, 4, 7, 13);
+            var card = MissionBriefing.Load(Golden.Root, 13, 7, 13);   // the mission that carries the peak-g bonus
             var a = AscentDecisions.FromDesign(design, catalog, null, card.Wind, 35000, 200000, false, card.Bonuses, 7, 13);
             var b = AscentDecisions.FromDesign(design, catalog, null, card.Wind, 35000, 200000, false, card.Bonuses, 7, 13);
             Assert.AreEqual(a.FuelEvent, b.FuelEvent);
             Assert.AreEqual("KH-14", a.FlightCode);
             Assert.IsTrue(a.BonusPeakG);
-            Assert.AreEqual(4, a.BonusMaxG, 1e-9);
+            Assert.AreEqual(4.5, a.BonusMaxG, 1e-9);
             Assert.IsFalse(a.Crossfeed);
             Assert.Greater(a.Stages, 1);
             Assert.IsTrue(AscentDecisions.ToleratesEngineOut((int)FailureModel.EngineOutMinCount, true, 2e6, 1e5));

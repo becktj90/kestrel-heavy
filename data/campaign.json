@@ -227,9 +227,9 @@
             "label": "Land the booster"
           },
           {
-            "id": "peak-g",
-            "label": "Keep peak g under 4",
-            "maxG": 4
+            "id": "air-load",
+            "label": "Keep air load under 35 kPa",
+            "maxQKpa": 35
           }
         ],
         "customer": "Brineglass Weather Bureau",
@@ -279,8 +279,9 @@
             "label": "Fly with the strap-ons"
           },
           {
-            "id": "fuel",
-            "label": "Save fuel on the way up"
+            "id": "round",
+            "label": "Fly a circle within 2 km",
+            "roundKm": 2
           }
         ],
         "customer": "Saltwharf Freight",
@@ -379,13 +380,13 @@
         "goal": "Send a 5,500 kg comsat to a transfer orbit and land on Haven.",
         "bonuses": [
           {
-            "id": "barge",
-            "label": "Land the booster on Haven"
+            "id": "bullseye",
+            "label": "Hit the bullseye on Haven"
           },
           {
             "id": "soft-ride",
-            "label": "Keep peak g under 5",
-            "maxG": 5
+            "label": "Keep peak g under 3.5",
+            "maxG": 3.5
           }
         ],
         "customer": "Westline Relay Office",
@@ -442,13 +443,8 @@
         "goal": "Fly a 12,000 kg crew capsule to a 400 km orbit.",
         "bonuses": [
           {
-            "id": "peak-g",
-            "label": "Keep peak g under 4",
-            "maxG": 4
-          },
-          {
-            "id": "quiet",
-            "label": "Fly with no red risks"
+            "id": "clean-staging",
+            "label": "Time every stage tap Great or better"
           }
         ],
         "customer": "Harbor Guild",
@@ -494,12 +490,13 @@
         "goal": "Send a 3,000 kg probe on a path out toward the Moon.",
         "bonuses": [
           {
-            "id": "coast",
-            "label": "Coast for three hours"
+            "id": "cost",
+            "label": "Build it for under 20,000 Kc",
+            "maxCostKc": 20000
           },
           {
-            "id": "window",
-            "label": "Leave on the planned path"
+            "id": "clean-staging",
+            "label": "Time every stage tap Great or better"
           }
         ],
         "customer": "Farwater Survey",
@@ -546,12 +543,14 @@
         "goal": "Send a 7,000 kg comsat to transfer orbit and land the boosters.",
         "bonuses": [
           {
-            "id": "boosters",
-            "label": "Land the booster and the strap-ons"
+            "id": "peak-g",
+            "label": "Keep peak g under 4",
+            "maxG": 4
           },
           {
-            "id": "fuel",
-            "label": "Save fuel on the way up"
+            "id": "cost",
+            "label": "Build it for under 42,000 Kc",
+            "maxCostKc": 42000
           }
         ],
         "customer": "Westline Relay Office",
@@ -598,8 +597,14 @@
         "codex": "orbits",
         "bonuses": [
           {
-            "id": "same-hour",
-            "label": "Keep the 550 km circle round"
+            "id": "soft-ride",
+            "label": "Keep peak g under 5",
+            "maxG": 5
+          },
+          {
+            "id": "air-load",
+            "label": "Keep air load under 40 kPa",
+            "maxQKpa": 40
           }
         ]
       }
@@ -643,9 +648,9 @@
         "codex": "orbits",
         "bonuses": [
           {
-            "id": "soft-ride",
-            "label": "Keep peak g under 4",
-            "maxG": 4
+            "id": "air-load",
+            "label": "Keep air load under 30 kPa",
+            "maxQKpa": 30
           }
         ]
       }
@@ -691,8 +696,13 @@
         "codex": "booster-landing",
         "bonuses": [
           {
-            "id": "barge",
-            "label": "Land the booster on Haven"
+            "id": "bullseye",
+            "label": "Hit the bullseye on Haven"
+          },
+          {
+            "id": "peak-g",
+            "label": "Keep peak g under 4.5",
+            "maxG": 4.5
           }
         ]
       }
@@ -791,8 +801,13 @@
         "codex": "booster-landing",
         "bonuses": [
           {
-            "id": "barge",
-            "label": "Land the booster on Haven"
+            "id": "bullseye",
+            "label": "Hit the bullseye on Haven"
+          },
+          {
+            "id": "peak-g",
+            "label": "Keep peak g under 4",
+            "maxG": 4
           }
         ]
       }
@@ -847,8 +862,8 @@
         "codex": "orbits",
         "bonuses": [
           {
-            "id": "quiet",
-            "label": "Fly with no red risks"
+            "id": "clean-staging",
+            "label": "Time every stage tap Great or better"
           }
         ]
       }
@@ -892,8 +907,9 @@
         "codex": "orbits",
         "bonuses": [
           {
-            "id": "coast",
-            "label": "Coast for three hours"
+            "id": "peak-g",
+            "label": "Keep peak g under 4",
+            "maxG": 4
           }
         ]
       }
@@ -937,8 +953,13 @@
         "codex": "orbits",
         "bonuses": [
           {
-            "id": "window",
-            "label": "Leave on the planned path"
+            "id": "cost",
+            "label": "Build it for under 20,000 Kc",
+            "maxCostKc": 20000
+          },
+          {
+            "id": "clean-staging",
+            "label": "Time every stage tap Great or better"
           }
         ]
       }
@@ -985,8 +1006,9 @@
         "codex": "booster-landing",
         "bonuses": [
           {
-            "id": "boosters",
-            "label": "Land the booster and the strap-ons"
+            "id": "peak-g",
+            "label": "Keep peak g under 3.5",
+            "maxG": 3.5
           }
         ]
       }
@@ -1030,12 +1052,14 @@
         "codex": "orbits",
         "bonuses": [
           {
-            "id": "coast",
-            "label": "Coast for four hours"
+            "id": "peak-g",
+            "label": "Keep peak g under 4.5",
+            "maxG": 4.5
           },
           {
-            "id": "window",
-            "label": "Leave on the planned path"
+            "id": "cost",
+            "label": "Build it for under 23,000 Kc",
+            "maxCostKc": 23000
           }
         ]
       }

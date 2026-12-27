@@ -35,7 +35,7 @@ namespace Kestrel.Core.Flight
     public sealed class BonusGoal
     {
         public string Id, Label;
-        public double MaxG = double.NaN;
+        public double MaxG = double.NaN, MaxQKpa = double.NaN, RoundKm = double.NaN, MaxCostKc = double.NaN;
     }
 
     /// <summary>One fictional pad. Latitude is the free inclination and the rotation boost.</summary>
@@ -468,6 +468,9 @@ namespace Kestrel.Core.Flight
                     {
                         var goal = new BonusGoal { Id = b.Str("id"), Label = b.Str("label") };
                         if (b.ContainsKey("maxG")) goal.MaxG = b.Num("maxG");
+                        if (b.ContainsKey("maxQKpa")) goal.MaxQKpa = b.Num("maxQKpa");
+                        if (b.ContainsKey("roundKm")) goal.RoundKm = b.Num("roundKm");
+                        if (b.ContainsKey("maxCostKc")) goal.MaxCostKc = b.Num("maxCostKc");
                         card.Bonuses.Add(goal);
                     }
                 }

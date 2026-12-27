@@ -106,6 +106,8 @@ namespace Kestrel.Core.Flight
         public MissExplanation Miss;
         /// <summary>DECISIONS #102: what a test flight did, for its result card. Null on a counted flight.</summary>
         public TestFlightFacts Test;
+        /// <summary>What the briefing's optional goals are judged on. Null when nothing was measured.</summary>
+        public BonusFacts Bonus;
 
         /// <summary>
         /// Every design tag true of the flight: the avionics/engine one, finless when the design has no fins, and
@@ -175,6 +177,8 @@ namespace Kestrel.Core.Flight
         public string GapLine = "";
         /// <summary>New personal-best line when a metric improved on a pass.</summary>
         public string PbLine = "";
+        /// <summary>The briefing's optional goals on a pass, one per line: hit or missed, with the flown number.</summary>
+        public string BonusLine = "";
         public bool Passed;
         public bool FreeBuild;
         /// <summary>DECISIONS #102: a test flight. Nothing was written, and <see cref="TestCard"/> is the card.</summary>
@@ -386,6 +390,8 @@ namespace Kestrel.Core.Flight
                 : skill.Line;
             if (!test) CollectMedals(facts, debrief);
             debrief.MedalsLine = MedalSentence(debrief.Medals, passed);
+            if (passed && !free && mission != null)
+                debrief.BonusLine = string.Join("\n", BonusJudge.Judge(mission.BonusSpecs, facts.Bonus).ConvertAll(b => b.Line));
 
             string narrKind = kind;
             // A parked GTO/C3 win picks the "departure" pass lines: the generic ones quote apogee against the goal.
