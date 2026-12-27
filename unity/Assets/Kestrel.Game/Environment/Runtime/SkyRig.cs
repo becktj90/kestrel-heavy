@@ -322,6 +322,13 @@ namespace Kestrel.Game.Environment
             return !string.IsNullOrEmpty(n) && n.IndexOf("InternalError", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        /// <summary>The clear colour that reaches the screen as <paramref name="c"/> with the tone curve on or off.</summary>
+        static Color Shown(Color c)
+        {
+            if (Kestrel.Kit.FilmicCurve.On) Kestrel.Kit.FilmicCurve.Before(ref c.r, ref c.g, ref c.b);
+            return c;
+        }
+
         void Apply(SkyGrade g, SkyVec sun)
         {
             if (_mat != null && IsErrorShader(_mat.shader))
@@ -335,7 +342,7 @@ namespace Kestrel.Game.Environment
                 if (View != null)
                 {
                     View.clearFlags = CameraClearFlags.SolidColor;
-                    View.backgroundColor = horizon;
+                    View.backgroundColor = Shown(horizon);
                 }
                 ApplyFog(g, horizon);
                 AimSun(sun, g);
@@ -370,8 +377,7 @@ namespace Kestrel.Game.Environment
                 // Metal/Vulkan), so every pixel the skybox draw missed kept stale or black contents: the black corner
                 // wedges in the countdown / flight-phase / App Store captures (#348, #381).
                 View.clearFlags = CameraClearFlags.SolidColor;
-                View.backgroundColor = horizon;
-                _clearColor = horizon;
+                View.backgroundColor = _clearColor = Shown(horizon);
             }
             // The sky undoes the tone curve for itself, so it shows the graded colours with the curve on or off.
             _mat.SetVector(FilmicId, new Vector4(Kestrel.Kit.FilmicLook.On ? 1f : 0f, Kestrel.Kit.FilmicCurve.Exposure, Kestrel.Kit.FilmicCurve.Gain, 0f));

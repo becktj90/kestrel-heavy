@@ -49,6 +49,24 @@ namespace Kestrel.Capture.Tests
             yield return null;
         }
 
+#if UNITY_EDITOR
+        /// <summary>The hangar shares the flight's camera. Shot with the tier's tone curve asked for and refused: both must look the same.</summary>
+        static IEnumerator HangarWithAndWithoutTheCurve(FlightCapture.Device d, string dir, List<string> problems)
+        {
+            for (int i = 0; i < 30; i++) yield return null;
+            bool tier = Kestrel.Kit.FilmicLook.Tier;
+            foreach (bool on in new[] { true, false })
+            {
+                Kestrel.Kit.FilmicLook.Set(on);
+                for (int i = 0; i < 3; i++) yield return null;
+                if (Kestrel.Kit.FilmicLook.On) problems.Add("hangar: the flight's tone curve is running");
+                var png = FlightCapture.Png(d, dir, "hangar-" + d.Name + (on ? "-tier-on" : "-tier-off"), _ => { });
+                while (png.MoveNext()) yield return png.Current;
+            }
+            Kestrel.Kit.FilmicLook.Set(tier);
+        }
+#endif
+
         [UnityTest]
         [Timeout(3600000)]
         public IEnumerator AscentAtT17T116T192AtEveryPhoneSize()
@@ -70,7 +88,7 @@ namespace Kestrel.Capture.Tests
             SliceApp app = null;
             // KH-3 Tiny Orbit: Home LAUNCH's starter for it burns to orbit (about T+517 headless), so T+192 is still
             // powered ascent. A fresh save would fly KH-1 First Hop, whose 10 km hop cuts off at T+25.7 and ends the flight.
-            var boot = FlightCapture.BootToCount(a => app = a, OrbitalCleared);
+            var boot = FlightCapture.BootToCount(a => app = a, OrbitalCleared, () => HangarWithAndWithoutTheCurve(first, dir, problems));
             while (boot.MoveNext()) yield return boot.Current;
             foreach (int t in Phases)
             {
@@ -82,6 +100,7 @@ namespace Kestrel.Capture.Tests
                     if (now > last) { last = now; still = 0; } else still++;
                 }
                 bool reached = app.FlightClockForCapture >= t;
+                if (Kestrel.Kit.FilmicLook.On != Kestrel.Kit.FilmicLook.Tier) problems.Add("flight-t" + t.ToString("000") + ": the tone curve does not follow the tier in flight");
                 if (!reached) problems.Add("flight-t" + t.ToString("000") + ": the flight stopped at T+" + app.FlightClockForCapture.ToString("0.0"));
                 var driver = Object.FindAnyObjectByType<FlightDriver>();
                 if (driver != null) driver.Hold(true);

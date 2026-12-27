@@ -1494,6 +1494,7 @@ namespace Kestrel.Slice
 
         void OnDisable()
         {
+            Kestrel.Kit.FilmicLook.InFlight = false;
             if (flagsSeen != null) flagsSeen.Changed -= OnFlagsChanged;
             flagsSeen = null;
             if (starterRocket != null) starterRocket.Changed -= OnStarterChanged;
@@ -2214,6 +2215,12 @@ namespace Kestrel.Slice
         void LateUpdate()
         {
             if (padLights != null && flight != null) padLights.SetPlume((float)flight.ThrustFraction, (float)flight.Altitude);
+            bool flightView = !(hangarCam != null && hangarCam.enabled) && !(starterCam != null && starterCam.enabled);
+            if (Kestrel.Kit.FilmicLook.InFlight != flightView)
+            {
+                Kestrel.Kit.FilmicLook.InFlight = flightView;
+                if (sky != null) sky.Refresh();
+            }
             if (sky != null && flight != null)
             {
                 // The sky is graded for where the camera is: the booster's altitude while it is followed down, else the ascent's.

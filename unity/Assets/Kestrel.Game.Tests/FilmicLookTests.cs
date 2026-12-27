@@ -25,17 +25,21 @@ namespace Kestrel.Game.Tests
         }
 
         [Test]
-        public void SwitchingTiers_TurnsTheLookOnAndOff()
+        public void TheLookNeedsAnHdrTier_AndTheFlightOnScreen()
         {
-            bool was = Kestrel.Kit.FilmicLook.On;
+            bool tier = Kestrel.Kit.FilmicLook.Tier, flight = Kestrel.Kit.FilmicLook.InFlight;
             try
             {
+                Kestrel.Kit.FilmicLook.InFlight = true;
                 Kestrel.Kit.FilmicLook.Set(true);
                 Assert.IsTrue(Kestrel.Kit.FilmicLook.On);
+                Kestrel.Kit.FilmicLook.InFlight = false;
+                Assert.IsFalse(Kestrel.Kit.FilmicLook.On, "the hangar shares the camera and keeps its own colours");
+                Kestrel.Kit.FilmicLook.InFlight = true;
                 Kestrel.Kit.FilmicLook.Set(false);
-                Assert.IsFalse(Kestrel.Kit.FilmicLook.On);
+                Assert.IsFalse(Kestrel.Kit.FilmicLook.On, "Medium and Low");
             }
-            finally { Kestrel.Kit.FilmicLook.Set(was); }
+            finally { Kestrel.Kit.FilmicLook.Set(tier); Kestrel.Kit.FilmicLook.InFlight = flight; }
         }
     }
 }
