@@ -104,6 +104,22 @@ namespace Kestrel.Core.Tests
             Assert.That(Card(bump).FixLine, Does.StartWith("Bad luck").And.Contain("Change the fuel"));
         }
 
+        /// <summary>A gust folding the legs is chance, but heavier legs are the obvious fix, so the landing card says that. A Simple
+        /// rocket with no legs control still gets the fuel line: Reset would build the same legs.</summary>
+        [Test]
+        public void AGustedLanding_AsksForHeavierLegs()
+        {
+            var ev = Hit(FailureKind.LegCollapse, 0, 3.4, 3, 400);
+            Assert.AreEqual("Try this first: fit heavier legs.", Card(ev).FixLine);
+            ev.gusted = true;
+            Assert.IsTrue(FailureReason.ByChance(ev));
+            Assert.AreEqual("Try this first: fit heavier legs.", Card(ev).FixLine);
+            var was = StarterReadinessCopy.Active;
+            StarterReadinessCopy.Active = StarterReadinessCopy.Load(Golden.Root);
+            try { Assert.That(Card(ev, _ => false).FixLine, Does.StartWith("Bad luck")); }
+            finally { StarterReadinessCopy.Active = was; }
+        }
+
         /// <summary>Why the chance line says to change something: the pad's roll comes from the design and the seed, so the
         /// same rocket loses the same engine at the same second, and a small fuel change draws again.</summary>
         [Test]
