@@ -929,7 +929,9 @@ namespace Kestrel.Core.Flight
         {
             if (!double.IsNaN(finalPropLeft) || lost) return;
             if (!s.Thrusting && !wasThrusting) return;
-            finalPropLeft = !double.IsNaN(s.PropFraction) ? s.PropFraction : lastThrustProp;
+            // Once the engine is off the sim has no burning stage to read, and the sample's stand-in is a full tank (1). Taking
+            // it gave every orbital flight 100% fuel to spare, so the last reading with the engine lit counts instead.
+            finalPropLeft = s.Thrusting && !double.IsNaN(s.PropFraction) ? s.PropFraction : lastThrustProp;
         }
 
         /// <summary>What the player did, for the skill stars (SkillStars). Safe to call at any time; the card reads it at the end.</summary>
