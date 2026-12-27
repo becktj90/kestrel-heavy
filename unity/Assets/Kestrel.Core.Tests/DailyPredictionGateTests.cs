@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using Kestrel.Core.Designer;
 using Kestrel.Core.Flight;
 using Kestrel.Core.Json;
+using Kestrel.Core.Physics;
 using Kestrel.Core.Vehicle;
 using NUnit.Framework;
 
@@ -81,6 +82,31 @@ namespace Kestrel.Core.Tests
             Fly("m3", 1);
             Assert.IsTrue(rocket.Verdict().Passes, "and back");
             Assert.AreEqual("", rocket.DailyWindLine);
+        }
+
+        /// <summary>The launch timeline and the parsed-design inputs flew seed 1's briefing on every Daily.</summary>
+        [Test]
+        public void Timeline_OnADaily_FliesTheSessionsBriefing()
+        {
+            var catalog = StarterFixture.Catalog;
+            var json = StarterFixture.Rocket("m3").BuildDesign();
+            var design = Design.FromJson(json);
+            GameSession.Clear();
+            Assert.IsTrue(LaunchPredictor.Predict(catalog, design).Success, "seed 1 when there is no session");
+
+            Fly("m3", DaySeed(0));
+            var daily = LaunchPredictor.Predict(catalog, design);
+            var pad = ReferenceAscent.Flight(catalog, design, DaySeed(0)).Run();
+            Assert.IsNotNull(pad.failure, "today's wind breaks this rocket");
+            Assert.IsFalse(daily.Success);
+            Assert.That(daily.Failure, Does.StartWith(pad.failure.kind + " at T+" + pad.failure.t.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)));
+
+            // The batch inputs, flown bare: the same flight as the designer's JSON path, and not seed 1's.
+            double PeakQ((List<SimStage> stages, SimOptions opts) i) => Headless.Simulate(i.stages, i.opts).maxQ;
+            double day = PeakQ(LaunchPredictor.Inputs(catalog, design));
+            Assert.AreEqual(PeakQ(ReferenceAscent.Inputs(catalog, json)), day, 0);
+            Fly("m3", 1);
+            Assert.AreNotEqual(PeakQ(LaunchPredictor.Inputs(catalog, design)), day);
         }
 
         [Test]

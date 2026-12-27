@@ -159,7 +159,7 @@ namespace Kestrel.Core.Designer
         /// Ready check, the timeline and the pad share one throttle model. The predict monitor's seeded schedule
         /// (design hash 1, seed 1) drives the director, as it drives the monitor.
         /// </summary>
-        public static DirectedFlight Flight(Catalog c, Design d) => Flight(c, d, BriefingSeed);
+        public static DirectedFlight Flight(Catalog c, Design d) => Flight(c, d, PadSeed(d.ToJson()));
 
         /// <summary>As <see cref="Flight(Catalog, Design)"/> in the briefing wind and at the pad of <paramref name="briefingSeed"/>.</summary>
         public static DirectedFlight Flight(Catalog c, Design d, ulong briefingSeed)
@@ -267,10 +267,10 @@ namespace Kestrel.Core.Designer
             return (setup.Stages, setup.Options);
         }
 
-        /// <summary>As <see cref="Inputs(Catalog, JsonObject)"/> for a parsed design.</summary>
+        /// <summary>As <see cref="Inputs(Catalog, JsonObject)"/> for a parsed design, which carries no seed of its own: the session's, else 1.</summary>
         public static (List<SimStage> stages, SimOptions opts) Inputs(Catalog c, Design design)
         {
-            var setup = Setup(c, design, BriefingSeed);
+            var setup = Setup(c, design, PadSeed(design.ToJson()));
             return (setup.Stages, setup.Options);
         }
 
