@@ -1,0 +1,20 @@
+# Graphics keywords
+
+The visual pass works through these one at a time. Each gets a before/after screenshot pair and a frame-time note on a
+mid-range device. If one costs more than about 10% frame time or fights the portrait layout, it stops there and is reported.
+
+The frame-time note is taken on the lowest tier in `data/quality.json` where the keyword runs, on a real phone, with the
+keyword on and off. A tier that skips a keyword proves nothing about its cost. CI renders in software, so its times do not count.
+
+| # | Keyword | State |
+|---|---|---|
+| 1 | ACES tone mapping | Built for the HDR tiers (High, Ultra), in flight only: the hangar shares the camera and keeps its own colours. Cost: High on a real phone, not measured yet. Medium and Low run no post pass. |
+| 2 | HDR bloom | |
+| 3 | GPU particles | |
+| 4 | Volumetric fog | |
+| 5 | Atmospheric scattering | |
+| 6 | Cinematic chase camera | |
+| 7 | Greebling | |
+| 8 | Per-object motion blur | |
+| 9 | Planar reflections | |
+| 10 | Subsurface scattering, displacement mapping, anisotropic reflections, Voronoi fracture, HDRI skybox, GPU instancing | |

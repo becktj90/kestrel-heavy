@@ -63,7 +63,7 @@ namespace Kestrel.Capture.Tests
         /// starter cuts off near T+26 and ends the flight). A count &gt;= 0 takes Home LAUNCH's own route as if that many
         /// missions were cleared (HomeRoutes.Launch: the same starter pick and briefing), without touching the save.
         /// </summary>
-        public static IEnumerator BootToCount(Action<SliceApp> got, int cleared = -1)
+        public static IEnumerator BootToCount(Action<SliceApp> got, int cleared = -1, Func<IEnumerator> inHangar = null)
         {
             if (AppShell.Instance != null) { UnityEngine.Object.Destroy(AppShell.Instance.gameObject); yield return null; }
             SceneManager.LoadScene(SceneFlow.BootScene, LoadSceneMode.Single);
@@ -86,6 +86,11 @@ namespace Kestrel.Capture.Tests
                 yield return null;
             }
             Assert.IsNotNull(app, "slice app");
+            if (inHangar != null && !app.FlightHudVisible)
+            {
+                var shots = inHangar();
+                while (shots.MoveNext()) yield return shots.Current;
+            }
             if (!app.FlightHudVisible) app.PressLaunch();
             for (int i = 0; i < 600 && !app.CountingForCapture; i++) yield return null;
             Assert.IsTrue(app.CountingForCapture, "the count is on screen");

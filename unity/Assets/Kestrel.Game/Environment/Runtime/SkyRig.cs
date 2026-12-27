@@ -78,6 +78,7 @@ namespace Kestrel.Game.Environment
         static readonly int Eq2Id = Shader.PropertyToID("_Eq2");
         static readonly int GalNId = Shader.PropertyToID("_GalN");
         static readonly int StarTexId = Shader.PropertyToID("_StarTex");
+        static readonly int FilmicId = Shader.PropertyToID("_Filmic");
         static readonly int StarsId = Shader.PropertyToID("_Stars");
 
         static bool _forced, _cliChecked;
@@ -241,7 +242,8 @@ namespace Kestrel.Game.Environment
             return true;
         }
 
-        /// <summary>The flight camera's colour buffer is the sky. Post (motion blur especially) must not run on it.</summary>
+        /// <summary>The flight camera's colour buffer is the sky. The only post allowed on it is the filmic tone curve
+        /// (FilmicLook, HDR tiers); motion blur would smear the stars.</summary>
         void SuppressSkyPost()
         {
             if (View == null) return;
@@ -251,7 +253,7 @@ namespace Kestrel.Game.Environment
             var data = View.GetComponent(t);
             if (data == null) data = View.gameObject.AddComponent(t);
             if (data == null) return;
-            SetMember(t, data, "renderPostProcessing", false);
+            SetMember(t, data, "renderPostProcessing", Kestrel.Kit.FilmicLook.On);
             SetMember(t, data, "dithering", false);
             var aa = t.GetProperty("antialiasing");
             if (aa != null && aa.CanWrite && aa.PropertyType.IsEnum)
@@ -326,6 +328,13 @@ namespace Kestrel.Game.Environment
             return !string.IsNullOrEmpty(n) && n.IndexOf("InternalError", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        /// <summary>The clear colour that reaches the screen as <paramref name="c"/> with the tone curve on or off.</summary>
+        static Color Shown(Color c)
+        {
+            if (Kestrel.Kit.FilmicCurve.On) Kestrel.Kit.FilmicCurve.Before(ref c.r, ref c.g, ref c.b);
+            return c;
+        }
+
         void Apply(SkyGrade g, SkyVec sun)
         {
             if (_mat != null && IsErrorShader(_mat.shader))
@@ -339,7 +348,7 @@ namespace Kestrel.Game.Environment
                 if (View != null)
                 {
                     View.clearFlags = CameraClearFlags.SolidColor;
-                    View.backgroundColor = horizon;
+                    View.backgroundColor = Shown(horizon);
                 }
                 ApplyFog(g, horizon);
                 AimSun(sun, g);
@@ -374,9 +383,10 @@ namespace Kestrel.Game.Environment
                 // Metal/Vulkan), so every pixel the skybox draw missed kept stale or black contents: the black corner
                 // wedges in the countdown / flight-phase / App Store captures (#348, #381).
                 View.clearFlags = CameraClearFlags.SolidColor;
-                View.backgroundColor = horizon;
-                _clearColor = horizon;
+                View.backgroundColor = _clearColor = Shown(horizon);
             }
+            // The sky undoes the tone curve for itself, so it shows the graded colours with the curve on or off.
+            _mat.SetVector(FilmicId, new Vector4(Kestrel.Kit.FilmicLook.On ? 1f : 0f, Kestrel.Kit.FilmicCurve.Exposure, Kestrel.Kit.FilmicCurve.Gain, 0f));
             RenderSettings.skybox = _mat;
             ApplyFog(g, horizon);
             AimSun(sun, g);
