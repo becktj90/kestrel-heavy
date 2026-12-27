@@ -1,4 +1,4 @@
-// B1 (docs/graphics-keywords.md): ACES tone mapping with URP's built-in Tonemapping. One global volume, no package.
+// B1 and B2 (docs/graphics-keywords.md): ACES tone mapping and bloom with URP's built-in effects. One global volume, no package.
 // QualityService turns it on for the tiers that render in HDR; SkyRig lets the flight camera use it.
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -9,7 +9,8 @@ namespace Kestrel.Kit
     public static class FilmicLook
     {
         static Volume _volume;
-        static bool _tier, _inFlight;
+        static Bloom _bloom;
+        static bool _tier, _inFlight, _bloomTier;
 
         /// <summary>True while the curve runs: an HDR tier, and the flight on screen.</summary>
         public static bool On => FilmicCurve.On;
@@ -25,6 +26,16 @@ namespace Kestrel.Kit
             set { _inFlight = value; Apply(); }
         }
 
+        /// <summary>The quality tier asks for bloom. It only runs together with the curve, which rolls its bright values off.</summary>
+        public static bool BloomTier
+        {
+            get => _bloomTier;
+            set { _bloomTier = value; Apply(); }
+        }
+
+        /// <summary>True while hot things are drawn above white and glow.</summary>
+        public static bool BloomOn => On && _bloomTier;
+
         public static void Set(bool tier)
         {
             _tier = tier;
@@ -37,6 +48,8 @@ namespace Kestrel.Kit
             FilmicCurve.On = on;
             if (on && _volume == null) Build();
             if (_volume != null) _volume.enabled = on;
+            if (_bloom != null) _bloom.active = _bloomTier;
+            HdrGlow.Refresh();
         }
 
         static void Build()
@@ -49,6 +62,14 @@ namespace Kestrel.Kit
             profile.Add<Tonemapping>(false).mode.Override(TonemappingMode.ACES);
             profile.Add<ColorAdjustments>(false).postExposure.Override(FilmicCurve.ExposureStops);
             profile.Add<LiftGammaGain>(false).gain.Override(new Vector4(1f, 1f, 1f, FilmicCurve.Gain - 1f));
+            _bloom = profile.Add<Bloom>(false);
+            _bloom.threshold.Override(BloomTuning.ThresholdSetting);
+            _bloom.intensity.Override(BloomTuning.Intensity);
+            _bloom.scatter.Override(BloomTuning.Scatter);
+            _bloom.clamp.Override(BloomTuning.Clamp);
+            _bloom.maxIterations.Override(BloomTuning.Iterations);
+            // Quarter size: a quarter of the pixels of URP's default, on a pass that runs over the whole screen.
+            _bloom.downscale.Override(BloomDownscaleMode.Quarter);
             _volume.sharedProfile = profile;
         }
     }

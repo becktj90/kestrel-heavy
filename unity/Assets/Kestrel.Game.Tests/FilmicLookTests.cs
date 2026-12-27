@@ -18,6 +18,41 @@ namespace Kestrel.Game.Tests
         }
 
         [Test]
+        public void BloomFollowsTheTierSwitch_AndOnlyRunsWithTheCurve()
+        {
+            var table = QualityTable.Load();
+            foreach (var p in table.presets) Assert.AreEqual(p.hdr && p.bloom, p.Bloom, p.id);
+            Assert.IsFalse(table.presets[table.IndexOf("medium")].Bloom);
+            Assert.IsTrue(table.presets[table.IndexOf("high")].Bloom);
+        }
+
+        [Test]
+        public void HotMaterialsGoAboveWhiteOnlyWhileBloomRuns()
+        {
+            bool tier = Kestrel.Kit.FilmicLook.Tier, flight = Kestrel.Kit.FilmicLook.InFlight, bloom = Kestrel.Kit.FilmicLook.BloomTier;
+            var m = Kestrel.Kit.FxMaterials.Particle(null, "glow-test", true);
+            try
+            {
+                Kestrel.Kit.FilmicLook.InFlight = false;
+                Kestrel.Kit.FilmicLook.BloomTier = true;
+                Kestrel.Kit.FilmicLook.Set(true);
+                var normal = m.GetColor("_BaseColor");
+                Kestrel.Kit.HdrGlow.Register(m, 3f);
+                Assert.AreEqual(normal, m.GetColor("_BaseColor"), "hangar");
+                Kestrel.Kit.FilmicLook.InFlight = true;
+                Assert.AreEqual(normal.r * 3f, m.GetColor("_BaseColor").r, 1e-3f, "flight");
+                Assert.AreEqual(normal.a, m.GetColor("_BaseColor").a, 1e-3f, "alpha is not touched");
+                Kestrel.Kit.FilmicLook.BloomTier = false;
+                Assert.AreEqual(normal, m.GetColor("_BaseColor"), "bloom switched off");
+            }
+            finally
+            {
+                Kestrel.Kit.FilmicLook.BloomTier = bloom; Kestrel.Kit.FilmicLook.Set(tier); Kestrel.Kit.FilmicLook.InFlight = flight;
+                Object.DestroyImmediate(m);
+            }
+        }
+
+        [Test]
         public void TheRendererCarriesUrpPostResources()
         {
             var text = File.ReadAllText(Path.Combine(Application.dataPath, "Settings/Quality/KH_Renderer.asset"));

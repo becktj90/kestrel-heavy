@@ -1,5 +1,5 @@
 // Real flight-phase captures for Trevor's t432 set: the shipping flow from the count through the ascent, one PNG at
-// T+17, T+116 and T+192 (sim seconds) per phone size, Auto camera, no input. Each shot runs UiTreeChecks on the
+// T+3, T+17, T+116 and T+192 (sim seconds) per phone size, Auto camera, no input. Each shot runs UiTreeChecks on the
 // flight screen (the dock stack, the health strip, readouts, info panel and control row must not overlap; every label
 // fits). The PNG is written first, so a failing shot still uploads its picture.
 // The sim steps with the fixed capture frame (0.1 s, FlightDriver's own per-frame cap), so T+192 is about 2000 frames,
@@ -19,7 +19,7 @@ namespace Kestrel.Capture.Tests
     [Category("DeviceCapture")]
     public class FlightPhaseCaptureTests
     {
-        static readonly int[] Phases = { 17, 116, 192 };
+        static readonly int[] Phases = { 3, 17, 116, 192 };
         const int StallFrames = 600;   // 60 s of capture time with no sim progress: something holds the flight
         const int OrbitalCleared = 2;  // Home LAUNCH as if KH-1 and KH-2 were cleared: the KH-3 Tiny Orbit starter
 
@@ -135,8 +135,16 @@ namespace Kestrel.Capture.Tests
                     var png = FlightCapture.Png(d, dir, name, n => distinct = n);
                     while (png.MoveNext()) yield return png.Current;
                     if (distinct <= 8) problems.Add(name + ": capture is flat colour (" + distinct + " colours)");
-                    if (t < 192) SkyIsShaded(System.IO.Path.Combine(dir, name + ".png"), name, problems);   // black space by T+192
+                    if (t >= 17 && t < 192) SkyIsShaded(System.IO.Path.Combine(dir, name + ".png"), name, problems);   // the tower fills T+3, black space by T+192
                     FlightCapture.HudChecks(app, name, problems);
+                    if (d.Name != "iphone-390x844") continue;
+                    // The same held frame with one keyword off: the before picture for docs/graphics-keywords.md.
+                    bool bloom = Kestrel.Kit.FilmicLook.BloomTier;
+                    Kestrel.Kit.FilmicLook.BloomTier = false;
+                    for (int i = 0; i < 3; i++) yield return null;
+                    var before = FlightCapture.Png(d, dir, name + "-no-bloom", _ => { });
+                    while (before.MoveNext()) yield return before.Current;
+                    Kestrel.Kit.FilmicLook.BloomTier = bloom;
                 }
                 var back = FlightCapture.Viewport(first, "flight-" + first.Name);
                 while (back.MoveNext()) yield return back.Current;

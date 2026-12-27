@@ -242,8 +242,8 @@ namespace Kestrel.Game.Environment
             return true;
         }
 
-        /// <summary>The flight camera's colour buffer is the sky. The only post allowed on it is the filmic tone curve
-        /// (FilmicLook, HDR tiers); motion blur would smear the stars.</summary>
+        /// <summary>The flight camera's colour buffer is the sky. The only post allowed on it is FilmicLook
+        /// (tone curve and bloom, HDR tiers); motion blur would smear the stars.</summary>
         void SuppressSkyPost()
         {
             if (View == null) return;
@@ -254,7 +254,7 @@ namespace Kestrel.Game.Environment
             if (data == null) data = View.gameObject.AddComponent(t);
             if (data == null) return;
             SetMember(t, data, "renderPostProcessing", Kestrel.Kit.FilmicLook.On);
-            SetMember(t, data, "dithering", false);
+            SetMember(t, data, "dithering", Kestrel.Kit.FilmicLook.BloomOn);   // a soft glow over a dark sky bands without it
             var aa = t.GetProperty("antialiasing");
             if (aa != null && aa.CanWrite && aa.PropertyType.IsEnum)
                 aa.SetValue(data, Enum.ToObject(aa.PropertyType, 0), null);
@@ -386,7 +386,7 @@ namespace Kestrel.Game.Environment
                 View.backgroundColor = _clearColor = Shown(horizon);
             }
             // The sky undoes the tone curve for itself, so it shows the graded colours with the curve on or off.
-            _mat.SetVector(FilmicId, new Vector4(Kestrel.Kit.FilmicLook.On ? 1f : 0f, Kestrel.Kit.FilmicCurve.Exposure, Kestrel.Kit.FilmicCurve.Gain, 0f));
+            _mat.SetVector(FilmicId, new Vector4(Kestrel.Kit.FilmicLook.On ? 1f : 0f, Kestrel.Kit.FilmicCurve.Exposure, Kestrel.Kit.FilmicCurve.Gain, Kestrel.Kit.FilmicLook.BloomOn ? Kestrel.Kit.BloomTuning.SunBoost : 0f));
             RenderSettings.skybox = _mat;
             ApplyFog(g, horizon);
             AimSun(sun, g);

@@ -24,7 +24,7 @@ Shader "Kestrel/Sky"
         _Eq2 ("eq z", Vector) = (0, 1, 0, 0)
         _GalN ("galactic north", Vector) = (0.2, 0.4, 0.9, 0)
         _StarTex ("star tex size", Vector) = (512, 256, 0, 0)
-        _Filmic ("undo tone curve, exposure, gain", Vector) = (0, 1, 1, 0)
+        _Filmic ("undo tone curve, exposure, gain, sun boost for bloom", Vector) = (0, 1, 1, 0)
         _Stars ("Stars", 2D) = "black" {}
     }
 
@@ -261,6 +261,7 @@ Shader "Kestrel/Sky"
 
                 float3 shown = saturate(KillMagenta(col));
                 if (_Filmic.x > 0.5) shown = UndoFilmic(shown);
+                shown += _SunColor.rgb * saturate(disc) * _Filmic.w;   // the disc alone goes above white, so only it glows
                 return half4(shown, 1);
             }
             ENDHLSL

@@ -140,6 +140,7 @@ namespace Kestrel.Slice
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); else m.color = c;
             m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;   // over the body
             EnsureTransparent(m, additive: false);
+            Kestrel.Kit.HdrGlow.Register(m, Kestrel.Kit.BloomTuning.PlumeCoreGain);
             return m;
         }
 
