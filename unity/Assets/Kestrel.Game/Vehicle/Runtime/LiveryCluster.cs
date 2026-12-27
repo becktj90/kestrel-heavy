@@ -12,6 +12,8 @@ namespace Kestrel.Vehicle
         public Camera ViewCamera;
         public int Quality = KitBudgets.Medium;
         public Renderer Gate;
+        /// <summary>Set each frame in flight: detail below this rocket height left with its stage (StageTrim).</summary>
+        public float KeptBase;
         public Color Accent = new Color(0.10f, 0.24f, 0.43f);
 
         List<LiveryMark> _marks = new List<LiveryMark>();
@@ -55,7 +57,8 @@ namespace Kestrel.Vehicle
             {
                 var group = _groups[g];
                 group.Batch.Clear();
-                for (int i = 0; i < group.Local.Length; i++) group.Batch.Add(l2w * group.Local[i]);
+                for (int i = 0; i < group.Local.Length; i++)
+                    if (StageTrim.Kept(group.Local[i].m13, KeptBase)) group.Batch.Add(l2w * group.Local[i]);
                 group.Batch.Draw(eye, Quality, null);
             }
         }

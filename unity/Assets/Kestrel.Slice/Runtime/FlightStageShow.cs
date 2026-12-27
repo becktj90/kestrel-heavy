@@ -391,6 +391,9 @@ namespace Kestrel.Slice
         /// <summary>Painted parts hidden so far this flight (released bodies and the separated fairing).</summary>
         public StagingPartVisibility Parts => partVisibility;
 
+        /// <summary>The strap-on boosters have separated.</summary>
+        public bool StrapsGone => partVisibility != null && partVisibility.IsHidden(PartRef.Boosters);
+
         void ApplyParts(double t)
         {
             if (partVisibility == null) return;
