@@ -95,7 +95,7 @@ namespace Kestrel.Core.Flight
             string effect = EffectId(ev.kind, ev.cause);
             var tone = ToneOf(effect);
             string report = FlightDebrief.NumberLine(ev, facts, false);
-            string title = Title(ev.kind);
+            string title = Title(FailureReason.Of(ev));
             return new FlightFailureCue
             {
                 Live = true,
@@ -105,7 +105,7 @@ namespace Kestrel.Core.Flight
                 Title = title,
                 Callout = string.IsNullOrEmpty(report) ? title : title + "  " + report,
                 ReportText = report,
-                ReportTitle = FlightDebrief.TitleOf(ev.kind),
+                ReportTitle = FlightDebrief.TitleOf(ev),
                 SoundId = tone.SoundId,
                 Clip = tone.Clip,
                 Wave = tone.Wave,
@@ -131,6 +131,7 @@ namespace Kestrel.Core.Flight
                 case "prop-depletion":
                     return DryCutoff;
                 case "structural-maxq":
+                case "axial-overload":
                 case "overg":
                     return Shear;
                 default:
@@ -377,7 +378,15 @@ namespace Kestrel.Core.Flight
                 case "engine-out": return "ENGINE OUT";
                 case "bad-mixture": return "MIXTURE";
                 case "engine-overpressure": return "RUD";
-                case "structural-maxq": return "BREAKUP";
+                case FailureReason.AirLoad:
+                case FailureReason.StackLoad: return "BREAKUP";
+                case FailureReason.Crushed: return "CRUSHED";
+                case FailureReason.HotStaging: return "STAGING BLAST";
+                case FailureReason.Bulkhead: return "TANK WALL";
+                case FailureReason.TooHeavy: return "TOO HEAVY";
+                case FailureReason.ShortSpeed: return "OUT OF SPEED";
+                case FailureReason.FellBack: return "FELL BACK";
+                case FailureReason.BaseHeat: return "BASE HEAT";
                 case "overg": return "OVER-G";
                 case "tumble": return "TUMBLE";
                 case "separation-collision": return "RECONTACT";

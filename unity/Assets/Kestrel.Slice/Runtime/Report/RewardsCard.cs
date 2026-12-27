@@ -59,6 +59,8 @@ namespace Kestrel.Slice
             string kid = failure != null && !string.IsNullOrEmpty(failure.kid) ? failure.kid : debriefSafe.Kid;
             string engineer = failure != null && !string.IsNullOrEmpty(failure.engineer) ? failure.engineer : debriefSafe.Engineer;
             scroll.Add(Line("failure-kid", kid, 16, FontStyle.Normal, ReportCardChrome.Cream));
+            if (!string.IsNullOrEmpty(debriefSafe.FixLine))
+                scroll.Add(Line("failure-first-fix", debriefSafe.FixLine, 18, FontStyle.Bold, ReportCardChrome.Teal));
             scroll.Add(Line("failure-engineer", engineer, 16, FontStyle.Normal, ReportCardChrome.Cream));
             scroll.Add(Line("narrator-kid", debriefSafe.NarratorKid, 16, FontStyle.Normal, ReportCardChrome.Cream));
             if (!string.IsNullOrEmpty(debriefSafe.NarratorEng))
@@ -90,7 +92,7 @@ namespace Kestrel.Slice
                 })
                 { name = "failure-fix", text = "Fix it" };
                 ReportCardChrome.PaintButton(fix, tap, "fix");
-                var link = FixField.For(failure != null ? failure.kind : debriefSafe.Kind);
+                var link = failure != null ? FixField.For(failure) : FixField.For(debriefSafe.Kind);
                 fix.tooltip = link.VoiceOver;
                 fix.userData = link.Uri;
                 foot.Add(fix);

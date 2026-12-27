@@ -2032,7 +2032,7 @@ namespace Kestrel.Slice
             catch (System.Exception) { reduced = false; }
             AscentHook hook = null;
             var doc = session != null ? session.Design : null;
-            try { PostFlightSource.Arm(SliceData.Catalog, design, doc, engineer, starterMode); }
+            try { PostFlightSource.Arm(SliceData.Catalog, design, doc, engineer, starterMode, starterRocket != null ? starterRocket.CanFix : (System.Func<string, bool>)null); }
             catch (System.Exception e) { Debug.LogWarning("[Ascent] " + e.Message); }
             try { hook = AscentFlight.Prepare(SliceData.Catalog, design, doc, engineer, reduced); }
             catch (System.Exception e) { Debug.LogWarning("[Ascent] " + e.Message); }

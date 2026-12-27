@@ -26,6 +26,7 @@ namespace Kestrel.Slice
         static Design design;
         static bool engineer;
         static bool starter;
+        static Func<string, bool> starterCan;
 
         public static void Bind(Action relaunch, Action home, Action designer = null)
         {
@@ -36,12 +37,13 @@ namespace Kestrel.Slice
 
         /// <param name="fromStarter">Launched from the Starter screen: the miss advice names the Starter's controls (Reset),
         /// not the pitch kick or one stage's fuel it does not have (MissInput.Starter).</param>
-        public static void Arm(Catalog cat, Design flying, JsonObject doc, bool engineerDepth, bool fromStarter = false)
+        public static void Arm(Catalog cat, Design flying, JsonObject doc, bool engineerDepth, bool fromStarter = false, Func<string, bool> canFix = null)
         {
             catalog = cat;
             design = flying;
             engineer = engineerDepth;
             starter = fromStarter;
+            starterCan = fromStarter ? canFix ?? (_ => false) : null;
             if (design == null && doc != null)
             {
                 try { design = Design.FromJson(doc); }
@@ -79,6 +81,7 @@ namespace Kestrel.Slice
             var facts = new FlightFacts
             {
                 Failure = ev,
+                StarterCan = starterCan,
                 LandingGrade = landingGrade,
                 // #79: the flown burn reaches the score's landing-bonus multiplier. Fun review 2026-12: only a
                 // burn that earned it (LandingSkill.EarnsFlownBonus: a real share hand-flown, a decent

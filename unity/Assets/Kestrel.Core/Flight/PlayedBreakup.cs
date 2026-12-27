@@ -37,8 +37,8 @@ namespace Kestrel.Core.Flight
         {
             if (s.LiftoffTwr > 0 && s.LiftoffTwr < 1 && s.Thrusting && s.T >= PadHoldS && s.AltM < PadAltM)
             {
-                return Make(FailureKind.StructuralMaxQ, "margin", s.T, s.LiftoffTwr, 1,
-                    "The rocket is too heavy to lift. It tears itself apart on the pad. Take off propellant or add engines.",
+                return Make(FailureKind.StructuralMaxQ, FailureReason.LiftoffCause, s.T, s.LiftoffTwr, 1,
+                    "The rocket is too heavy to lift. It tore itself apart on the pad at T+" + N0(s.T) + " s. Add engines or take off propellant.",
                     "liftoff TWR " + s.LiftoffTwr.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " < 1.");
             }
             double qBreak = s.QLimPa * QFactor;
@@ -64,17 +64,25 @@ namespace Kestrel.Core.Flight
 
         /// <summary>The vehicle came back down before the flight was done.</summary>
         public static FailureEvent Impact(double t)
-            => Make(FailureKind.StructuralMaxQ, "margin", t, 0, 0,
-                "It fell back and broke apart at T+" + N0(t) + " s. It never had the push to stay in the air.",
+            => Make(FailureKind.StructuralMaxQ, FailureReason.ImpactCause, t, 0, 0,
+                "It fell back and broke apart at T+" + N0(t) + " s. It did not have the push to stay in the air. Add engines or take off weight.",
                 "impact at T+" + t.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s.");
 
         /// <summary>Ideal Δv is short, so burnout is a breakup. A design with speed to spare returns null.</summary>
         public static FailureEvent Short(double t, double marginFraction)
         {
             if (!(marginFraction < 0)) return null;
-            return Make(FailureKind.StructuralMaxQ, "margin", t, marginFraction, 0,
-                "Not enough speed for this trip. The stack comes apart at burnout. Add propellant or lighten the cargo.",
+            return Make(FailureKind.StructuralMaxQ, FailureReason.ShortCause, t, marginFraction, 0,
+                "Not enough speed for this trip. The stack came apart when the main tanks ran dry at T+" + N0(t) + " s, "
+                    + ShortText(marginFraction) + " short of the speed it needs. Add propellant or lighten the cargo.",
                 "dv margin " + marginFraction.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " < 0 at burnout.");
+        }
+
+        /// <summary>"12%", never "0%" for a small shortfall.</summary>
+        public static string ShortText(double marginFraction)
+        {
+            double pct = System.Math.Abs(marginFraction) * 100;
+            return pct < 1 ? "under 1%" : N0(pct) + "%";
         }
 
         static FailureEvent Make(int kind, string cause, double t, double value, double limit, string kid, string engineer)

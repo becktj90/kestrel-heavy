@@ -582,7 +582,7 @@ namespace Kestrel.Game.Failure
             catch (System.Exception e) { Debug.LogWarning("[Kestrel] post-flight report: " + e.Message); }
             var actions = PostFlightSource.Actions();
             // F2: a miss with no failure event still repairs the speed. "" opened Structure and changed nothing.
-            string kind = Kestrel.Core.Designer.DesignerRepair.ReportKind(shown != null ? shown.kind : null, debrief != null ? debrief.Kind : null);
+            string kind = Kestrel.Core.Designer.DesignerRepair.ReportFixKind(shown, debrief != null ? debrief.Kind : null);
             var design = ui.Q("design");
             if (design != null) design.AddToClassList("hidden");
             System.Action reveal = () =>
@@ -620,7 +620,7 @@ namespace Kestrel.Game.Failure
             string headline = test != null ? debrief.TestCard.Title
                 : RewardsCard.IsPass(shown, debrief) ? "Mission complete"
                 : debrief != null ? debrief.CauseTitle
-                : FlightDebrief.TitleOf(shown != null ? shown.kind : null);
+                : FlightDebrief.TitleOf(shown);
             FlightVoice.Say(FlightVoice.Moment.Report, "Flight report. " + (headline ?? "").TrimEnd('.', '!') + ".");
             if (ui.layout.width <= 1f)
             {
