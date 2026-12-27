@@ -61,9 +61,9 @@ namespace Kestrel.Core.Designer
         {
             string ver = c != null && c.VersionKey != null ? c.VersionKey : "0";
             string body = c != null && c.ContentHash != null ? c.ContentHash : "0";
-            // KH-7 E: the flight flies the live pad's briefing wind for (design hash, seed 1), so the key carries whether
-            // a briefing is readable (a player build has none and flies calm, as the live pad does there).
-            return "cat=" + ver + ":" + body + "\nbrief=" + BriefingKey + "\n" + JsonWriter.Stringify(Canon(design));
+            // KH-7 E: the flight flies the live pad's briefing wind for (design hash, pad seed), so the key carries the
+            // seed, and whether a briefing is readable (with none the flight is calm, as the live pad is there).
+            return "cat=" + ver + ":" + body + "\nbrief=" + BriefingKey(PadSeed(design)) + "\n" + JsonWriter.Stringify(Canon(design));
         }
 
         /// <summary>FNV-1a 64-bit of <see cref="CanonicalKey"/>, 16 lowercase hex digits.</summary>
@@ -152,16 +152,19 @@ namespace Kestrel.Core.Designer
             return Readout.Quick(c, design);
         }
 
-        public static SimResult Simulate(Catalog c, JsonObject design) => Flight(c, Design.FromJson(design)).Run();
+        public static SimResult Simulate(Catalog c, JsonObject design) => Flight(c, Design.FromJson(design), PadSeed(design)).Run();
 
         /// <summary>
         /// The designer practice flight (#313): <see cref="Inputs"/> flown under the live pad's director, so the
         /// Ready check, the timeline and the pad share one throttle model. The predict monitor's seeded schedule
         /// (design hash 1, seed 1) drives the director, as it drives the monitor.
         /// </summary>
-        public static DirectedFlight Flight(Catalog c, Design d)
+        public static DirectedFlight Flight(Catalog c, Design d) => Flight(c, d, BriefingSeed);
+
+        /// <summary>As <see cref="Flight(Catalog, Design)"/> in the briefing wind and at the pad of <paramref name="briefingSeed"/>.</summary>
+        public static DirectedFlight Flight(Catalog c, Design d, ulong briefingSeed)
         {
-            var setup = Setup(c, d);
+            var setup = Setup(c, d, briefingSeed);
             var director = MissionFlightSetup.Director(c, setup, d, PredictHash, PredictSeed);
             var flight = MissionFlightSetup.Start(setup, director);
             // #314 + #313: the designer stops where play breaks up (PlayedChecks), under the pad's director.
@@ -172,15 +175,26 @@ namespace Kestrel.Core.Designer
         /// <summary>The predict monitor's hash and seed (<see cref="Stack.SimInputs"/> builds it with the defaults).</summary>
         public const ulong PredictHash = 1, PredictSeed = 1;
 
-        /// <summary>The mission seed of the briefing the predictor flies: the live pad's default (AscentFlight.ReadSeed).</summary>
+        /// <summary>The live pad's default mission seed (AscentFlight.ReadSeed), for a call that names none.</summary>
         public const ulong BriefingSeed = 1;
 
         /// <summary>
-        /// #314: the live monitor (Predict off), so the designer breaks up where play does. KH-7 E: under the live pad's
-        /// briefing wind and launch site for (design hash, seed 1), from <see cref="Briefing"/>.
+        /// The mission seed the pad would fly this design document with now: the design's own seed, else the session's
+        /// (today's Daily), else 1. The same rule AscentFlight.Prepare uses, so the designer predicts today's wind and
+        /// not seed 1's.
         /// </summary>
-        static MissionFlightInputs Setup(Catalog c, Design d)
-            => MissionFlightSetup.Build(c, MissionFor(c, d), d, MissionFlightSetup.BatchDt, Site(Briefing(d)));
+        public static ulong PadSeed(JsonObject design)
+        {
+            var session = GameSession.Current;
+            return FlightSeed.ForAscent(design, session != null ? session.Seed : (ulong?)null);
+        }
+
+        /// <summary>
+        /// #314: the live monitor (Predict off), so the designer breaks up where play does. KH-7 E: under the live pad's
+        /// briefing wind and launch site for (design hash, seed), from <see cref="Briefing(Design, ulong)"/>.
+        /// </summary>
+        static MissionFlightInputs Setup(Catalog c, Design d, ulong seed)
+            => MissionFlightSetup.Build(c, MissionFor(c, d), d, MissionFlightSetup.BatchDt, Site(Briefing(d, seed)));
 
         static string briefingRoot;
         static bool briefingRootRead;
@@ -198,24 +212,25 @@ namespace Kestrel.Core.Designer
             }
         }
 
-        /// <summary>True when a checkout or installed books can build a seed-1 briefing card (DECISIONS #86).</summary>
+        /// <summary>True when a checkout or installed books can build a briefing card (DECISIONS #86).</summary>
         static bool BriefingReady => BriefingRoot != null || BriefingBooks.HasBooks;
 
-        static string BriefingKey => BriefingReady ? "seed" + BriefingSeed : "calm";
+        static string BriefingKey(ulong seed)
+            => BriefingReady ? "seed" + seed.ToString(System.Globalization.CultureInfo.InvariantCulture) : "calm";
 
         /// <summary>
-        /// KH-7 E: the briefing card the live pad flies for this design at seed 1. The same call AscentFlight.Prepare
+        /// KH-7 E: the briefing card the live pad flies for this design at <paramref name="seed"/>. The same call AscentFlight.Prepare
         /// makes (MissionBriefing.Load for a campaign mission "mN", MissionBriefing.Free otherwise) with the design's
         /// FlightBatch.DesignHash. Null when no briefing data is readable or it fails; the flight is calm then, as the pad's is.
         /// On a player build the books come from Resources via BriefingBooks (DECISIONS #86), so the device matches the predictor.
         /// </summary>
-        public static MissionBriefing Briefing(Design d)
+        public static MissionBriefing Briefing(Design d, ulong seed)
         {
             if (d == null || !BriefingReady) return null;
             try
             {
                 ulong hash = FlightBatch.DesignHash(d);
-                return MissionBriefing.ForPad(BriefingRoot, MissionIndex(d), hash, BriefingSeed);
+                return MissionBriefing.ForPad(BriefingRoot, MissionIndex(d), hash, seed);
             }
             catch (System.Exception) { return null; }
         }
@@ -248,14 +263,14 @@ namespace Kestrel.Core.Designer
         /// </summary>
         public static (List<SimStage> stages, SimOptions opts) Inputs(Catalog c, JsonObject design)
         {
-            var setup = Setup(c, Design.FromJson(design));
+            var setup = Setup(c, Design.FromJson(design), PadSeed(design));
             return (setup.Stages, setup.Options);
         }
 
         /// <summary>As <see cref="Inputs(Catalog, JsonObject)"/> for a parsed design.</summary>
         public static (List<SimStage> stages, SimOptions opts) Inputs(Catalog c, Design design)
         {
-            var setup = Setup(c, design);
+            var setup = Setup(c, design, BriefingSeed);
             return (setup.Stages, setup.Options);
         }
 
@@ -328,7 +343,7 @@ namespace Kestrel.Core.Designer
         public ReferenceJob(Catalog c, JsonObject design)
         {
             key = ReferenceAscent.CanonicalKey(c, design);
-            sim = ReferenceAscent.Flight(c, Design.FromJson(design));
+            sim = ReferenceAscent.Flight(c, Design.FromJson(design), ReferenceAscent.PadSeed(design));
         }
 
         /// <summary>Run ticks until the ascent ends or <paramref name="budgetMs"/> of wall time has elapsed. At least one tick runs when work remains, so a 0 budget still advances.</summary>

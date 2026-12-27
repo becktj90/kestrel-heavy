@@ -259,8 +259,41 @@ namespace Kestrel.Core.Designer
 
         // ---- the launch predictor (Honest Ready) ----
 
-        readonly Dictionary<StarterChoice, StarterVerdict> verdicts = new Dictionary<StarterChoice, StarterVerdict>();
+        readonly Dictionary<StarterChoice, StarterVerdict> verdictCache = new Dictionary<StarterChoice, StarterVerdict>();
         StarterPredictionJob job;
+        ulong verdictSeed;
+
+        /// <summary>The verdicts for the seed the pad would fly now. This rocket is kept while the player moves between a
+        /// mission and its Daily, which has other weather, so a new seed drops every verdict and the flight in progress.</summary>
+        Dictionary<StarterChoice, StarterVerdict> verdicts
+        {
+            get
+            {
+                ulong seed = ReferenceAscent.PadSeed(baseDesign);
+                if (seed != verdictSeed)
+                {
+                    verdictCache.Clear();
+                    job = null;
+                    verdictSeed = seed;
+                    windLine = null;
+                }
+                return verdictCache;
+            }
+        }
+
+        string windLine;
+
+        /// <summary>The surface wind the predictor flies when the pad has other weather than the campaign's default seed (a
+        /// Daily), as the briefing prints it ("12 kt E"). Empty on the default seed, or with no briefing data.</summary>
+        public string DailyWindLine
+        {
+            get
+            {
+                if (ReferenceAscent.PadSeed(baseDesign) == ReferenceAscent.BriefingSeed) return "";
+                _ = verdicts; // drops a stale seed's line
+                return windLine ??= ReferenceAscent.Briefing(Kestrel.Core.Vehicle.Design.FromJson(baseDesign), verdictSeed)?.WindLine ?? "";
+            }
+        }
 
         /// <summary>The predictor's verdict for the current setting: one practice flight, cached per setting. Blocking
         /// (one full ascent on a miss); the screen uses <see cref="TryVerdict"/> and <see cref="StepPrediction"/>.</summary>
@@ -269,12 +302,13 @@ namespace Kestrel.Core.Designer
         /// <summary>The verdict for any setting (cached). Null for a hard-blocked setting, which never flies.</summary>
         public StarterVerdict Verdict(StarterChoice c)
         {
-            if (verdicts.TryGetValue(c, out var v)) return v;
+            var cache = verdicts;
+            if (cache.TryGetValue(c, out var v)) return v;
             var j = job != null && job.Choice.Equals(c) ? job : NewJob(c);
             if (j == null) return null;
             j.Step(double.PositiveInfinity);
             if (ReferenceEquals(j, job)) job = null;
-            return verdicts[c] = j.Verdict;
+            return cache[c] = j.Verdict;
         }
 
         /// <summary>The cached verdict for any setting, without flying (the Simple designer's option notes and fix).</summary>
@@ -303,8 +337,9 @@ namespace Kestrel.Core.Designer
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             bool current = false;
-            // A tap moved off the setting being flown: fly the new one first.
-            if (job != null && !job.Choice.Equals(choice) && !verdicts.ContainsKey(choice)) job = null;
+            // A tap moved off the setting being flown: fly the new one first. Reading the cache first drops a stale seed's job.
+            bool judged = verdicts.ContainsKey(choice);
+            if (job != null && !job.Choice.Equals(choice) && !judged) job = null;
             while (true)
             {
                 if (job == null)

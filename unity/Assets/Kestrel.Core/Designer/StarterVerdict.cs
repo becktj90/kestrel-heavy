@@ -217,7 +217,7 @@ namespace Kestrel.Core.Designer
             design = Design.FromJson(designJson);
             key = ReferenceAscent.CanonicalKey(c, designJson);
             if (fits == false) { Verdict = StarterVerdict.Judge(c, design, mission, null, false); FlightVerdict.Remember(key, Verdict.AsFlightVerdict()); return; }
-            flight = ReferenceAscent.Flight(c, design);
+            flight = ReferenceAscent.Flight(c, design, ReferenceAscent.PadSeed(designJson));
         }
 
         /// <summary>Run until done or <paramref name="budgetMs"/> elapses; at least one tick. True when done.</summary>
