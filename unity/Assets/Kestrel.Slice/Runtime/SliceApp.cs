@@ -384,6 +384,7 @@ namespace Kestrel.Slice
             starterCam.enabled = false;
             var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.3f; sun.transform.rotation = Quaternion.Euler(40, -30, 0);
             sky = SkyRig.Attach(cam, sun);
+            Kestrel.Kit.CinematicEvents.CameraBeatRaised += OnSwingBeat;
             hangarCam.Tapped += OnTapped;
             ApplyReduceMotion();
             worldRoot = new GameObject("World").transform;
@@ -964,6 +965,32 @@ namespace Kestrel.Slice
         /// <summary>Orbit easing rate (per second). Fast enough to track a drag, never a cut.</summary>
         const float OrbitRate = 12f;
         Vector3 orbitDelta; bool framedPrimed;
+        /// <summary>B6: short swings of the Auto chase at liftoff, max-Q, staging and space (CameraSwing).</summary>
+        readonly Kestrel.Kit.CameraSwing swing = new Kestrel.Kit.CameraSwing();
+        double swingClock;
+
+        void OnSwingBeat(Kestrel.Kit.CameraBeatEvent e)
+        {
+            if (e.Reduce) return;
+            if (e.Beat == Kestrel.Kit.CameraBeat.Liftoff) swing.Trigger(Kestrel.Kit.SwingBeat.Liftoff);
+            else if (e.Beat == Kestrel.Kit.CameraBeat.MaxQ) swing.Trigger(Kestrel.Kit.SwingBeat.MaxQ);
+            else if (e.Beat == Kestrel.Kit.CameraBeat.Staging && e.Intensity01 >= 0.5f) swing.Trigger(Kestrel.Kit.SwingBeat.Staging);   // a fairing drop is weaker and keeps the plain chase
+        }
+
+        /// <summary>Moves the chase position for the running swing. The aim, the HUD margin and the ground floor all come after it.</summary>
+        Vector3 Swung(Vector3 offset, double altitude, float height)
+        {
+            double clock = flight != null ? flight.SimTime : 0;
+            float dt = clock != swingClock ? Time.deltaTime : 0f;   // a held or paused flight holds its swing
+            swingClock = clock;
+            bool blocked = flightView != FlightViewMode.Auto || (chrome != null && !chrome.Following)
+                || flight == null || flight.Coasting || flight.BurnPlaying || flight.Lost;   // the coast, the transfer burn and a loss are framed by their own code
+            var p = swing.Step(dt, altitude, blocked, hangarCam != null && hangarCam.ReduceMotion);
+            if (p.IsZero) return offset;
+            offset = Quaternion.AngleAxis(p.YawDeg, Vector3.up) * offset * (1f + p.Dolly);
+            offset.y -= p.Drop * height;
+            return offset;
+        }
 
         /// <summary>
         /// One camera step for the saved view: pose, smoothing, orbit and aim. The ascent passes the juice;
@@ -996,6 +1023,7 @@ namespace Kestrel.Slice
             orbitDelta = framedPrimed ? ChaseCamera.StepOffset(orbitDelta, orbitNow, OrbitRate, Time.deltaTime) : orbitNow;
             framedPrimed = true;
             var framed = camOffset + orbitDelta;
+            if (fx != null) framed = Swung(framed, altitude, (float)pose.Height);
             // Grow the far plane with altitude so the coast under the framed horizon is never clipped.
             cam.farClipPlane = SiteHorizon.ClipFor((float)altitude);
             // Sea level is the anchored site root. Do not slide it: the coast has to stay under the pad.
@@ -1497,6 +1525,7 @@ namespace Kestrel.Slice
         void OnDestroy()
         {
             FixField.OnApply -= HandleReportedFix;
+            Kestrel.Kit.CinematicEvents.CameraBeatRaised -= OnSwingBeat;
         }
 
         void OnDisable()
@@ -1911,7 +1940,7 @@ namespace Kestrel.Slice
             rocketView.SetIssues(null);
             ShowFlightPicture(false);
             camOffset = cam.transform.position - (vehicleRoot != null ? vehicleRoot.position : Vector3.zero);
-            lookPrimed = false; viewZoom = 0f; framedPrimed = false;
+            lookPrimed = false; viewZoom = 0f; framedPrimed = false; swing.Reset();
             designPanel.AddToClassList("hidden"); homeButton.AddToClassList("hidden"); issueChip.AddToClassList("hidden");
             starter?.SetVisible(false);
             hud.RemoveFromClassList("hidden");
