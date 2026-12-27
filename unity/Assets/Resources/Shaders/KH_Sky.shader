@@ -230,7 +230,7 @@ Shader "Kestrel/Sky"
                 float3 starCol = StarPoint(float2(su, sv), eq);
                 float sunMask = saturate(1.0 - glow * 1.6);
                 float galactic = dot(eq, normalize(_GalN.xyz));   // squared by hand: pow of a negative number is undefined
-                float milky = exp(-galactic * galactic * 18.0) * _Milky.x;
+                float milky = exp(-galactic * galactic * 40.0) * _Milky.x * 0.16;   // a faint band: at full strength it lit half of black space and the HUD labels
                 col += milky * float3(0.55, 0.62, 0.82) * sunMask;
                 float ag = exp(-abs(mu) * 7.0) * _Milky.y;
                 col += ag * float3(0.25, 0.85, 0.55);
