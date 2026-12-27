@@ -368,15 +368,15 @@ namespace Kestrel.Core.Designer
 
         /// <summary>
         /// A YES is about the design. An engine can still quit by chance, and the predictor does not roll that, so the
-        /// designer says how likely it is: "Engine fault: 1 in 11". Null when not a YES, or rarer than 1 in 100.
+        /// designer says how likely one is to end the flight: "Fatal engine fault: 1 in 11". Null when not a YES, or rarer than 1 in 100.
         /// </summary>
         public static SimpleChip OddsChip(StarterRocket r, SimpleMeterReading o)
         {
             if (r == null || o == null || o.State != SimpleMeterState.Yes) return null;
             var d = Design.FromJson(r.BuildDesign());
-            double odds = FailureMonitor.Engages(d) ? FailureMonitor.Create(r.Catalog, d, 0).EngineLossOdds() : 0;
+            double odds = FailureMonitor.EngineLossOdds(r.Catalog, d);
             if (!(odds >= 0.01)) return null;
-            return new SimpleChip("Engine fault: 1 in " + Math.Round(1 / odds).ToString("0", CultureInfo.InvariantCulture), 0);
+            return new SimpleChip("Fatal engine fault: 1 in " + Math.Round(1 / odds).ToString("0", CultureInfo.InvariantCulture), 0);
         }
 
         /// <summary>The liftoff push the chips and the help ask for: over 1.2× clears the tower briskly.</summary>

@@ -134,9 +134,9 @@ namespace Kestrel.Core.Tests
             r.SetChoice(r.Default);
             var chip = SimpleDesigner.OddsChip(r, SimpleDesigner.Read(r, true));
             Assert.That(chip, Is.Not.Null);
-            Assert.That(chip.Text, Does.Match("^Engine fault: 1 in [0-9]+$"));
+            Assert.That(chip.Text, Does.Match("^Fatal engine fault: 1 in [0-9]+$"));
             var home = r.BuildDesign();
-            double odds = FailureMonitor.Create(r.Catalog, Design.FromJson(home), 0).EngineLossOdds();
+            double odds = FailureMonitor.EngineLossOdds(r.Catalog, Design.FromJson(home));
             int lost = 0, n = 60;
             for (int i = 0; i < n; i++)
             {
@@ -149,6 +149,67 @@ namespace Kestrel.Core.Tests
             double sigma = Math.Sqrt(odds * (1 - odds) / n);
             Assert.That((double)lost / n, Is.EqualTo(odds).Within(3 * sigma), lost + " of " + n + " against " + odds);
             Assert.IsNull(SimpleDesigner.OddsChip(r, new SimpleMeterReading { State = SimpleMeterState.No }), "only a YES carries odds");
+        }
+
+        /// <summary>The first stage as nine engines at reliability r, on redundant avionics, loaded so that one engine out leaves <paramref name="twrOut"/>.</summary>
+        static Design Cluster(double twrOut, bool redundant = true)
+        {
+            var c = StarterFixture.Catalog;
+            var json = JsonMut.CloneObject(StarterFixture.Rocket("m10").BuildDesign());
+            json.Remove("strapOns"); json.Remove("tier"); json.Remove("manufacturing");
+            var s0 = (JsonObject)json.Arr("stages")[0];
+            JsonMut.Set(s0, "engineCount", 9.0);
+            JsonMut.Set(s0, "count", 1.0);
+            double thrust = EnginePoint.Of(c, Design.FromJson(json).stages[0]).thrustVac * 9;
+            double want = thrust * 8 / 9 / (twrOut * FailureModel.G0);
+            for (int i = 0; i < 30; i++)
+                JsonMut.Set(s0, "propMass", s0.Num("propMass") + (want - FailureMonitor.IgnitionMassesKg(c, Design.FromJson(json))[0]) * 0.9);
+            var d = Design.FromJson(json);
+            d.avionicsTier = redundant ? "redundant" : "standard";
+            Assert.AreEqual(want, FailureMonitor.IgnitionMassesKg(c, d)[0], want * 1e-3, "loaded to the wanted push");
+            return d;
+        }
+
+        /// <summary>The share of mission seeds whose engine roll ends the flight: the pad's own monitor at every ignition.</summary>
+        static double Rolled(Design d, int seeds)
+        {
+            var c = StarterFixture.Catalog;
+            var mass = FailureMonitor.IgnitionMassesKg(c, d);
+            int lost = 0;
+            for (int n = 1; n <= seeds; n++)
+            {
+                var pad = FailureMonitor.Create(c, d, 0, 0x1234567UL, (ulong)n);
+                for (int i = 0; i < mass.Count && pad.Event == null; i++)
+                    pad.Consider(new FailureMonitor.Step { t = 1, dt = 1e-9, stageIndex = i, propFraction = 1, mass = mass[i], thrusting = true, targetAlt = 1 });
+                if (pad.Event == null) continue;
+                Assert.AreEqual("engine-out", pad.Event.kind);
+                lost++;
+            }
+            return (double)lost / seeds;
+        }
+
+        /// <summary>Nine engines on redundant avionics ride through one engine out only when the other eight still push
+        /// more than 1.05x the weight. A heavier cluster loses the flight to any single engine.</summary>
+        [Test]
+        public void FatalEngineOdds_CreditAnEngineOut_OnlyWithThePushToFlyOn()
+        {
+            var c = StarterFixture.Catalog;
+            Design light = Cluster(1.20), heavy = Cluster(1.00), plain = Cluster(1.20, redundant: false);
+            double Rel(StagePart s) => c.EngineById[s.engine].reliability;
+            double upper = 1;
+            for (int i = 1; i < heavy.stages.Count; i++) upper *= Math.Pow(Rel(heavy.stages[i]), FailureMonitor.StageEngines(heavy.stages[i]));
+            double r = Rel(heavy.stages[0]), all = Math.Pow(r, 9), one = 9 * Math.Pow(r, 8) * (1 - r);
+            Assert.AreEqual(1 - all * upper, FailureMonitor.EngineLossOdds(c, heavy), 1e-12, "too heavy to ride through");
+            Assert.AreEqual(1 - all * upper, FailureMonitor.EngineLossOdds(c, plain), 1e-12, "no redundant avionics");
+            Assert.AreEqual(1 - (all + one) * upper, FailureMonitor.EngineLossOdds(c, light), 1e-12, "rides through one");
+            Assert.AreEqual(1 - all * upper, FailureMonitor.Create(c, light, 0).EngineLossOdds(null), 1e-12, "no masses, no credit");
+
+            const int seeds = 8000;
+            foreach (var d in new[] { light, heavy })
+            {
+                double odds = FailureMonitor.EngineLossOdds(c, d);
+                Assert.That(Rolled(d, seeds), Is.EqualTo(odds).Within(3 * Math.Sqrt(odds * (1 - odds) / seeds)));
+            }
         }
 
         /// <summary>A Unity-sized slice of the grid (every mission, the corner settings); the dotnet sweep below runs it all.</summary>
