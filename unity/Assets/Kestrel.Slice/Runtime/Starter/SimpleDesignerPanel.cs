@@ -381,6 +381,13 @@ namespace Kestrel.Slice
 
             // chips (after a change) and the problem line with its one-tap fix
             var chips = hasBefore ? SimpleDesigner.Chips(r, before) : new List<SimpleChip>();
+            // The chance that an engine fault ends the flight, where the row has room: never pushes out what the change did.
+            var odds = SimpleDesigner.OddsChip(r, Meter);
+            if (odds != null)
+            {
+                if (chips.Count < 2) chips.Add(odds);
+                verdict.tooltip += " " + odds.Text + ". That is the chance an engine quits and ends the flight.";
+            }
             while (chipLabels.Count < chips.Count)
             {
                 var l = Text("simple-chip-" + chipLabels.Count, 12f, Cream, true, false);

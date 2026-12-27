@@ -521,6 +521,43 @@ namespace Kestrel.Core.Flight
 
         public double ThrustFactor => scratch.thrustFactor > 0 ? scratch.thrustFactor : 1;
         public double QLimPa => qLimPa;
+
+        /// <summary>The chance that the engine rolls end this flight, 0..1, from the same per-stage engines and reliability
+        /// <see cref="Evaluate"/> rolls against. A cluster is credited with riding through one engine out only when the live
+        /// rule would (<see cref="AscentDecisions.ToleratesEngineOut"/>) at the stage's ignition mass; without a mass it gets no credit.
+        /// 0 when gentle: no engine is rolled there.</summary>
+        public double EngineLossOdds(IReadOnlyList<double> ignitionMassKg)
+        {
+            if (gentle || infos == null) return 0;
+            double keep = 1;
+            for (int i = 0; i < infos.Length; i++)
+            {
+                var s = infos[i];
+                if (s.engines <= 0 || !(s.reliability > 0) || s.reliability >= 1) continue;
+                double all = Math.Pow(s.reliability, s.engines);
+                double mass = ignitionMassKg != null && i < ignitionMassKg.Count ? ignitionMassKg[i] : 0;
+                if (AscentDecisions.ToleratesEngineOut(s.engines, s.redundant, s.thrustN, mass))
+                    all += s.engines * Math.Pow(s.reliability, s.engines - 1) * (1 - s.reliability);
+                keep *= Math.Min(1, all);
+            }
+            return 1 - keep;
+        }
+
+        /// <summary>As <see cref="EngineLossOdds(IReadOnlyList{double})"/>, for a design on the pad.</summary>
+        public static double EngineLossOdds(Catalog c, Design d)
+            => Engages(d) ? Create(c, d, 0).EngineLossOdds(IgnitionMassesKg(c, d)) : 0;
+
+        /// <summary>The whole stack's mass as each stage lights, in the sim's stage order. The fairing is counted all the way up, so
+        /// an upper stage can only read heavier than it flies.</summary>
+        public static IReadOnlyList<double> IgnitionMassesKg(Catalog c, Design d)
+        {
+            var (serial, payload) = Stack.SerialStages(c, d);
+            var mass = new double[serial.Count];
+            double above = payload;
+            for (int i = serial.Count - 1; i >= 0; i--) mass[i] = above += serial[i].propMass + serial[i].dryMass;
+            return mass;
+        }
+
         public double MinStability => scratch.minStability;
         public double MinCar => scratch.minCar;
 
@@ -599,9 +636,7 @@ namespace Kestrel.Core.Flight
             }
             if (list.Count == 0) list.Add(new Info());
             double qLim = StructuralQLimPa(c, d);
-            double maxG = 8;
-            if (c != null && d != null && d.payloadType != null && c.PayloadById.TryGetValue(d.payloadType, out var pl) && pl.maxG > 0 && pl.maxG < maxG)
-                maxG = pl.maxG;
+            double maxG = GLimit(c, d);
             double maxT = 0;
             if (c != null && d != null && d.fairingMaterial != null && c.MaterialById.TryGetValue(d.fairingMaterial, out var fm))
                 maxT = fm.maxTempK;
@@ -612,6 +647,15 @@ namespace Kestrel.Core.Flight
             var built = list.ToArray();
             var schedule = ScheduleOf(built, d, land, designHash, missionSeed);
             return new FailureMonitor(built, knots, qLim, maxG, maxT, heat, vleg, land, GentleTier(d), designHash, missionSeed, schedule, d != null && d.StrapOnCount > 0);
+        }
+
+        /// <summary>The g that ends the flight: 8, or the payload's own rating when lower.</summary>
+        public static double GLimit(Catalog c, Design d)
+        {
+            double maxG = 8;
+            if (c != null && d != null && d.payloadType != null && c.PayloadById.TryGetValue(d.payloadType, out var pl) && pl.maxG > 0 && pl.maxG < maxG)
+                maxG = pl.maxG;
+            return maxG;
         }
 
         static EventSchedule ScheduleOf(Info[] infos, Design d, bool landing, ulong designHash, ulong missionSeed)
