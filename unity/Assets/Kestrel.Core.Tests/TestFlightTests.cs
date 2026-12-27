@@ -251,7 +251,8 @@ namespace Kestrel.Core.Tests
             var ev = new FailureEvent { kind = "thermal", cause = "base-heating", t = 4, kid = "The engines cooked the rocket's base." };
             var card = TestFlight.Card(new TestFlightFacts { LiftedOff = true, Outcome = "failure", Failure = ev });
             Assert.AreEqual(TestOutcome.Failure, card.Outcome);
-            Assert.AreEqual(FlightDebrief.TitleOf("thermal"), card.Title);
+            Assert.AreEqual(FlightDebrief.TitleOf(ev), card.Title);   // A2: base heating has its own title
+            Assert.AreNotEqual(FlightDebrief.TitleOf("thermal"), card.Title);
             Assert.AreEqual(ev.kid, card.Kid);
             Assert.AreEqual("", card.Hint);
         }

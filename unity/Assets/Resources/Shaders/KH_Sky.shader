@@ -74,16 +74,10 @@ Shader "Kestrel/Sky"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                // Linear, not perspective-correct. Perspective correction across the skybox cube
-                // stretches points into radial streaks.
-                noperspective float3 dirWS : TEXCOORD0;
-                // The same direction, perspective-correct. Screen-linear interpolation is only right while the
-                // triangle is in front of the camera: a cube face the near plane cuts (a vertex near w = 0, so its
-                // screen position runs off to infinity) interpolates from one side of the sky to the other through
-                // zero. That stretch was the black wedge in the top-right of the CI Below/Chase/Auto captures
-                // (#348; llvmpipe GL clips that way, phones did not): the fragment was discarded and the clear
-                // colour (black) showed. dirP is the exact view ray there, so it stands in.
-                float3 dirP : TEXCOORD1;
+                // Plain interpolation is exact: the backdrop is flat and faces the camera, so w is the same all over it.
+                // This was noperspective. CI's software renderer gives garbage for that on a triangle clipped at the
+                // screen edge, and the backdrop always is, so the whole sky came out black.
+                float3 dirWS : TEXCOORD0;
             };
 
             // Far clip in the current API. A unit skybox cube sits on the camera; with near
@@ -94,7 +88,7 @@ Shader "Kestrel/Sky"
             // This alone did not remove the black corner wedges in the CI captures (#381, GL, not reversed-Z):
             // those were pixels Unity's skybox draw never covered, left uncleared because URP does not clear colour
             // under a Skybox camera. SkyRig now clears to the horizon grade and draws this material as a
-            // camera-locked backdrop quad (SkyRig.DrawBackdrop) in the Background queue instead.
+            // camera-locked backdrop quad (SkyRig.PlaceBackdrop) in the Background queue instead.
             float SkyFarZ(float clipW)
             {
                 // Stay just inside the far plane. Exactly on it is clipped by some GL drivers,
@@ -113,7 +107,6 @@ Shader "Kestrel/Sky"
                 o.positionCS = TransformObjectToHClip(posOS);
                 o.positionCS.z = SkyFarZ(o.positionCS.w);
                 o.dirWS = mul((float3x3)UNITY_MATRIX_M, posOS);
-                o.dirP = o.dirWS;
                 return o;
             }
 
@@ -229,19 +222,7 @@ Shader "Kestrel/Sky"
 
             half4 frag(Varyings input) : SV_Target
             {
-                // Screen-linear dirWS keeps stars round; where a near-clipped cube face makes it wrong (non-finite,
-                // near zero, or turned away from the true ray) the perspective-correct dirP is used, so no fragment
-                // of the sky is dropped to the clear colour. Discard only if both are unusable.
-                float3 dirP = input.dirP;
-                bool pOk = !(any(isnan(dirP)) || any(isinf(dirP)) || dot(dirP, dirP) < 1e-8);
                 float3 dir = input.dirWS;
-                bool lOk = !(any(isnan(dir)) || any(isinf(dir)) || dot(dir, dir) < 1e-8);
-                if (lOk && pOk && dot(normalize(dir), normalize(dirP)) < 0.98) lOk = false;   // > ~11 deg off: the stretched face, not tessellation error
-                if (!lOk)
-                {
-                    if (!pOk) discard;
-                    dir = dirP;
-                }
                 dir = normalize(dir);
                 float3 sunDir = normalize(_SunDir.xyz);
                 float mu = dir.y;
@@ -268,7 +249,8 @@ Shader "Kestrel/Sky"
                 float sv = asin(clamp(eq.z, -1.0, 1.0)) * (0.31830988) + 0.5;
                 float3 starCol = StarPoint(float2(su, sv), eq);
                 float sunMask = saturate(1.0 - glow * 1.6);
-                float milky = exp(-pow(dot(eq, normalize(_GalN.xyz)), 2.0) * 18.0) * _Milky.x;
+                float galactic = dot(eq, normalize(_GalN.xyz));   // squared by hand: pow of a negative number is undefined
+                float milky = exp(-galactic * galactic * 18.0) * _Milky.x;
                 col += milky * float3(0.55, 0.62, 0.82) * sunMask;
                 float ag = exp(-abs(mu) * 7.0) * _Milky.y;
                 col += ag * float3(0.25, 0.85, 0.55);

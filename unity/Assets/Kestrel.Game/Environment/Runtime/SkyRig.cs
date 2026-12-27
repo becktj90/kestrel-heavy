@@ -101,11 +101,17 @@ namespace Kestrel.Game.Environment
             return rig;
         }
 
-        void OnEnable() => _active = this;
+        void OnEnable()
+        {
+            _active = this;
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += ShowOnlyToView;
+        }
 
         void OnDisable()
         {
             if (_active == this) _active = null;
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= ShowOnlyToView;
+            if (_sky != null) _sky.forceRenderingOff = true;
         }
 
         /// <summary>Geometric altitude in metres. The flight loop calls this every frame.</summary>
@@ -372,7 +378,7 @@ namespace Kestrel.Game.Environment
             }
             if (View != null)
             {
-                // Cleared to the horizon grade, then the sky is drawn as a camera-locked backdrop (DrawBackdrop), not
+                // Cleared to the horizon grade, then the sky is drawn as a camera-locked backdrop (PlaceBackdrop), not
                 // as Unity's skybox. Under a Skybox camera URP never clears colour (depth only on desktop, DontCare on
                 // Metal/Vulkan), so every pixel the skybox draw missed kept stale or black contents: the black corner
                 // wedges in the countdown / flight-phase / App Store captures (#348, #381).
@@ -432,6 +438,7 @@ namespace Kestrel.Game.Environment
         {
             if (_stars != null) Destroy(_stars);
             if (_mat != null) Destroy(_mat);
+            if (_sky != null) Destroy(_sky.gameObject);
             if (_backdrop != null) Destroy(_backdrop);
         }
 
@@ -442,38 +449,54 @@ namespace Kestrel.Game.Environment
         // near plane and wider than the frustum, so nothing about it is ever clipped. KH_Sky colours each pixel
         // from its view ray (dirWS = model rotation x object position), so the picture is the same sky.
         Mesh _backdrop;
+        MeshRenderer _sky;
+        bool _skyWanted;
         Color _clearColor = new Color(-1f, -1f, -1f, -1f);
 
         /// <summary>Margin past the frustum edge, so the quad still covers the frame while the FOV punch widens it.</summary>
         public const float BackdropMargin = 1.25f;
 
-        void LateUpdate() => DrawBackdrop();
+        void LateUpdate() => PlaceBackdrop();
 
-        void DrawBackdrop()
+        // A real renderer under the camera, not Graphics.RenderMesh: with RenderParams.camera set, that call drew nothing
+        // in CI's flight captures, so the sky was the flat clear colour.
+        void PlaceBackdrop()
         {
-            if (_mat == null || View == null || !View.isActiveAndEnabled || View.orthographic) return;
             // A test or a caller that set its own clear owns the camera: no sky over its colour.
-            if (View.clearFlags != CameraClearFlags.SolidColor || View.backgroundColor != _clearColor) return;
-            if (_backdrop == null) _backdrop = BackdropMesh();
-            var t = View.transform;
-            float d = Mathf.Max(1f, View.nearClipPlane * 2f);
-            if (d >= View.farClipPlane * 0.5f) return;
-            float ty = Mathf.Tan(0.5f * View.fieldOfView * Mathf.Deg2Rad) * BackdropMargin;
-            float tx = ty * Mathf.Max(0.05f, View.aspect);
-            var m = Matrix4x4.TRS(t.position, t.rotation, new Vector3(tx * d, ty * d, d));
+            _skyWanted = _mat != null && View != null && View.isActiveAndEnabled && !View.orthographic
+                && View.clearFlags == CameraClearFlags.SolidColor && View.backgroundColor == _clearColor;
+            float d = View != null ? Mathf.Max(1f, View.nearClipPlane * 2f) : 1f;
+            if (!_skyWanted || d >= View.farClipPlane * 0.5f) { _skyWanted = false; return; }
+            if (_sky == null)
+            {
+                if (_backdrop == null) _backdrop = BackdropMesh();
+                var go = new GameObject("KH_SkyBackdrop") { hideFlags = HideFlags.DontSave };
+                go.transform.SetParent(View.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = _backdrop;
+                _sky = go.AddComponent<MeshRenderer>();
+                _sky.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _sky.receiveShadows = false;
+                _sky.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                _sky.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                _sky.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+                _sky.forceRenderingOff = true;
+            }
+            _sky.sharedMaterial = _mat;
+            // From the projection, not the field of view: the hangar shifts its picture off centre.
+            var p = View.projectionMatrix;
+            float tx = (1f + Mathf.Abs(p.m02)) / Mathf.Max(1e-4f, p.m00) * BackdropMargin;
+            float ty = (1f + Mathf.Abs(p.m12)) / Mathf.Max(1e-4f, p.m11) * BackdropMargin;
+            _sky.transform.localScale = new Vector3(tx * d, ty * d, d);
             int layer = 0;
             int mask = View.cullingMask;
             if ((mask & 1) == 0) for (int i = 1; i < 32; i++) if ((mask & (1 << i)) != 0) { layer = i; break; }
-            var rp = new RenderParams(_mat)
-            {
-                camera = View,
-                layer = layer,
-                worldBounds = new Bounds(t.position, Vector3.one * (4f * d * (1f + tx + ty))),
-                shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
-                receiveShadows = false,
-                lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off,
-            };
-            Graphics.RenderMesh(rp, _backdrop, 0, m);
+            _sky.gameObject.layer = layer;
+        }
+
+        /// <summary>The sky belongs to its own camera. Another camera (the landing inset) must not see the quad hanging in the air.</summary>
+        void ShowOnlyToView(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (_sky != null) _sky.forceRenderingOff = !_skyWanted || cam != View;
         }
 
         static Mesh BackdropMesh()

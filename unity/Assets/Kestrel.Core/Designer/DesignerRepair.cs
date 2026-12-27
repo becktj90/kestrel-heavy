@@ -36,6 +36,10 @@ namespace Kestrel.Core.Designer
             return debriefKind;
         }
 
+        /// <summary>As above, from the event itself: a kind that covers several failures repairs the one that happened.</summary>
+        public static string ReportFixKind(FailureEvent failure, string debriefKind)
+            => ReportKind(failure != null ? FailureReason.FixKind(failure) : null, debriefKind);
+
         /// <summary>
         /// F2: the designer tab id a fix opens. The fuel load (propMass) lives on Tanks, so a speed or
         /// fuel fix opens Tanks even though FailureMonitor files prop-depletion under "propellants".
@@ -383,11 +387,29 @@ namespace Kestrel.Core.Designer
                 case "tumble":
                     return HangarEditor.SetFins(design, true);
                 case "structural-maxq":
+                case "axial-overload":
                 case "maxq-high":
                     return RaiseSafety(design);
+                case "base-heat":
+                    return HangarEditor.SetHeatShield(design, true);
+                case FailureReason.HotStaging:
+                    return EachStage(design, "Separation", s => s.Str("sepMode") == "hot" && s.Str("interstageShape") != "hot-staging",
+                        s => JsonMut.Set(s, "sepMode", "cold"), "hot", "cold");
+                case FailureReason.Bulkhead:
+                    return EachStage(design, "Shared tank wall", s => s.Obj("tank") != null && s.Obj("tank").Bool("commonBulkhead"),
+                        s => JsonMut.Set(s.Obj("tank"), "commonBulkhead", false), "on", "off");
                 default:
                     return Edit.None;
             }
+        }
+
+        static Edit EachStage(JsonObject design, string what, Func<JsonObject, bool> wrong, Action<JsonObject> set, string from, string to)
+        {
+            var stages = design.Arr("stages");
+            bool changed = false;
+            for (int i = 0; stages != null && i < stages.Count; i++)
+                if (stages[i] is JsonObject s && wrong(s)) { set(s); changed = true; }
+            return changed ? new Edit(what, from, to) : Edit.None;
         }
 
         static Edit LowerGLimit(Catalog catalog, JsonObject design)

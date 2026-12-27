@@ -8,7 +8,10 @@ namespace Kestrel.Core.Feel
     {
         public bool Running, Lost, HasAttitude;
         public double Altitude, Speed, Mach, DynPressure, ThrustFraction, Downrange;
+        /// <summary>QLimitPa is the airframe's structural limit (AscentVehicle.QLimPa), not the predicted peak.</summary>
         public double AttitudeDeg, VehicleHeight, QLimitPa, Health01, Fuel01;
+        /// <summary>Thrust over weight on the ground: the push a passenger feels. 0 while coasting.</summary>
+        public double FeltG;
         public int Stage;
     }
 
@@ -36,6 +39,10 @@ namespace Kestrel.Core.Feel
         public double Punch, Flash, Pitch = double.NaN;
         public double LeadX, LeadY, ShakeX, ShakeY, FovScale = 1;
         public double QPeak;
+        /// <summary>Smoothed camera push from acceleration, 0..1, and the live buffet amount, 0..1.</summary>
+        public double Push, Buffet;
+        double buffetClock;
+        bool burning;
         public int Stage = -1;
         public int HapticMs;
         public bool HapticHard;
@@ -55,7 +62,8 @@ namespace Kestrel.Core.Feel
         public void Reset()
         {
             Shake = default;
-            Punch = Flash = LeadX = LeadY = ShakeX = ShakeY = QPeak = 0;
+            Punch = Flash = LeadX = LeadY = ShakeX = ShakeY = QPeak = Push = Buffet = buffetClock = 0;
+            burning = false;
             FovScale = 1;
             Pitch = double.NaN;
             Stage = -1;
@@ -103,6 +111,10 @@ namespace Kestrel.Core.Feel
                 Stage = s.Stage;
                 Cue("stage", reduced);
             }
+            // Engines out is felt too: a light knock, then the view settles as the push goes (below).
+            else if (Lifted && !s.Lost && burning && s.ThrustFraction <= 0.02)
+                Cue("meco", reduced);
+            burning = s.Running && s.ThrustFraction > 0.02;
 
             if (s.DynPressure > QPeak) QPeak = s.DynPressure;
             if (!QCue && QPeak >= MaxQArmPa && s.DynPressure < QPeak * MaxQDrop)
@@ -168,7 +180,19 @@ namespace Kestrel.Core.Feel
 
             double qNorm = s.QLimitPa > 1 ? s.DynPressure / s.QLimitPa : 0;
             if (qNorm < 0) qNorm = 0;
-            FovScale = reduced ? 1 : CameraRig.FovScale(s.Mach, qNorm, Punch);
+            // Danger you can feel: the frame trembles as the air load nears what the walls hold. A flight with room to
+            // spare never shakes here.
+            Buffet = reduced || !s.Running || s.Lost ? 0 : CameraRig.Buffet01(qNorm);
+            if (Buffet > 0)
+            {
+                buffetClock += dt;
+                CameraRig.Buffet(buffetClock, Buffet, out double bx, out double by);
+                ShakeX += bx * h * CameraRig.BuffetScale;
+                ShakeY += by * h * CameraRig.BuffetScale;
+            }
+            double push = reduced || !s.Running || !Lifted || s.Lost ? 0 : CameraRig.Push01(s.FeltG);
+            Push += (push - Push) * (1 - Math.Exp(-CameraRig.AccelRate * dt));
+            FovScale = reduced ? 1 : CameraRig.FovScale(s.Mach, qNorm, Punch) * (1 + CameraRig.FovAccel * Push);
 
             if (reduced) Flash = 0;
             else
