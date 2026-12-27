@@ -829,6 +829,7 @@ namespace Kestrel.Slice
             AddAirframe(r);
             AddLanding(r);
             AddLivery(r);
+            AddGreebles(r);
             AddFairing(r);
             flight.Plume = PlumeController.Create(rocketGO.transform, Vector3.zero, PlumeCluster.Footprint(PlumeCluster.LiftoffEngineCount(design), r.exitDiameter, r.nozzleExits), plumeMat);
             if (design.stages != null && design.stages.Count > 0)
@@ -1406,6 +1407,23 @@ namespace Kestrel.Slice
             cluster.ViewCamera = cam;
             cluster.Gate = rocketGO.GetComponent<MeshRenderer>();
             cluster.Init(marks, Kestrel.Kit.KitBudgets.Medium, accentCol);
+        }
+
+        Kestrel.Vehicle.GreebleCluster greebles;
+
+        /// <summary>B7: conduits, seams, hatches, vents and fasteners on the core tanks. Strap-ons stay plain: they leave one by one.</summary>
+        void AddGreebles(RocketMeshBuilder.Result r)
+        {
+            greebles = null;
+            if (r.tanks == null) return;
+            var boxes = new List<Kestrel.Vehicle.GreebleBox>();
+            foreach (var t in r.tanks)
+                if (!t.StrapOn) boxes.AddRange(Kestrel.Vehicle.GreebleLayout.Tank(t.Offset.x, t.Offset.y, t.Offset.z, t.Radius, t.BarrelBottom, t.BarrelLength, t.Stage == 0));
+            if (boxes.Count == 0) return;
+            greebles = rocketGO.AddComponent<Kestrel.Vehicle.GreebleCluster>();
+            greebles.ViewCamera = cam;
+            greebles.Gate = rocketGO.GetComponent<MeshRenderer>();
+            greebles.Init(boxes);
         }
 
         /// <summary>Separation seams, base ring and shoulder on the fairing. The ogive lathe is unchanged, so plume height stays put.</summary>
@@ -2257,6 +2275,7 @@ namespace Kestrel.Slice
                 if (sky != null) sky.Refresh();
             }
             if (ground != null) GroundFog.GroundY = ground.position.y;
+            if (greebles != null) greebles.KeptBase = staging != null ? staging.KeptBase : 0f;
             if (sky != null && flight != null)
             {
                 // The sky is graded for where the camera is: the booster's altitude while it is followed down, else the ascent's.
