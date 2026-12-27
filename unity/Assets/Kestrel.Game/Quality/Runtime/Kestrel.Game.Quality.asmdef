@@ -1,7 +1,7 @@
 {
     "name": "Kestrel.Game.Quality",
     "rootNamespace": "Kestrel.Game.Quality",
-    "references": ["Kestrel.Game.QualityCore", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
+    "references": ["Kestrel.Game.QualityCore", "Kestrel.Kit", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

@@ -235,7 +235,8 @@ namespace Kestrel.Game.Environment
             return true;
         }
 
-        /// <summary>The flight camera's colour buffer is the sky. Post (motion blur especially) must not run on it.</summary>
+        /// <summary>The flight camera's colour buffer is the sky. The only post allowed on it is the filmic tone curve
+        /// (FilmicLook, HDR tiers); motion blur would smear the stars.</summary>
         void SuppressSkyPost()
         {
             if (View == null) return;
@@ -245,7 +246,7 @@ namespace Kestrel.Game.Environment
             var data = View.GetComponent(t);
             if (data == null) data = View.gameObject.AddComponent(t);
             if (data == null) return;
-            SetMember(t, data, "renderPostProcessing", false);
+            SetMember(t, data, "renderPostProcessing", Kestrel.Kit.FilmicLook.On);
             SetMember(t, data, "dithering", false);
             var aa = t.GetProperty("antialiasing");
             if (aa != null && aa.CanWrite && aa.PropertyType.IsEnum)

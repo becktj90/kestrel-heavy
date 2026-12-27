@@ -12,6 +12,7 @@ namespace Kestrel.Game.Editor
     public static class QualitySetup
     {
         const string Dir = "Assets/Settings/Quality";
+        const string PostData = "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset";
 
         [MenuItem("Kestrel/Setup Quality (G1)")]
         public static void Ensure()
@@ -25,6 +26,13 @@ namespace Kestrel.Game.Editor
             {
                 renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
                 AssetDatabase.CreateAsset(renderer, Dir + "/KH_Renderer.asset");
+            }
+
+            // URP's own post resources. Without them the renderer builds no post passes and the tone curve does nothing.
+            if (renderer.postProcessData == null)
+            {
+                renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(PostData);
+                EditorUtility.SetDirty(renderer);
             }
 
             var assets = new UniversalRenderPipelineAsset[table.presets.Length];
