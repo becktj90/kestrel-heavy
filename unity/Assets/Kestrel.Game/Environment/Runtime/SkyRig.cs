@@ -78,6 +78,7 @@ namespace Kestrel.Game.Environment
         static readonly int Eq2Id = Shader.PropertyToID("_Eq2");
         static readonly int GalNId = Shader.PropertyToID("_GalN");
         static readonly int StarTexId = Shader.PropertyToID("_StarTex");
+        static readonly int FilmicId = Shader.PropertyToID("_Filmic");
         static readonly int StarsId = Shader.PropertyToID("_Stars");
 
         static bool _forced, _cliChecked;
@@ -372,6 +373,8 @@ namespace Kestrel.Game.Environment
                 View.backgroundColor = horizon;
                 _clearColor = horizon;
             }
+            // The sky undoes the tone curve for itself, so it shows the graded colours with the curve on or off.
+            _mat.SetVector(FilmicId, new Vector4(Kestrel.Kit.FilmicLook.On ? 1f : 0f, Kestrel.Kit.FilmicCurve.Exposure, Kestrel.Kit.FilmicCurve.Gain, 0f));
             RenderSettings.skybox = _mat;
             ApplyFog(g, horizon);
             AimSun(sun, g);

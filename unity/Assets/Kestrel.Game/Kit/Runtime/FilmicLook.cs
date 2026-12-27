@@ -8,16 +8,13 @@ namespace Kestrel.Kit
 {
     public static class FilmicLook
     {
-        /// <summary>Stops added before the curve. ACES darkens mid greys; +0.5 puts a 50% screen grey back at 50%.</summary>
-        public const float ExposureStops = 0.5f;
-
         static Volume _volume;
 
-        public static bool On { get; private set; }
+        public static bool On => FilmicCurve.On;
 
         public static void Set(bool on)
         {
-            On = on;
+            FilmicCurve.On = on;
             if (on && _volume == null) Build();
             if (_volume != null) _volume.enabled = on;
         }
@@ -30,7 +27,8 @@ namespace Kestrel.Kit
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             profile.hideFlags = HideFlags.HideAndDontSave;
             profile.Add<Tonemapping>(false).mode.Override(TonemappingMode.ACES);
-            profile.Add<ColorAdjustments>(false).postExposure.Override(ExposureStops);
+            profile.Add<ColorAdjustments>(false).postExposure.Override(FilmicCurve.ExposureStops);
+            profile.Add<LiftGammaGain>(false).gain.Override(new Vector4(1f, 1f, 1f, FilmicCurve.Gain - 1f));
             _volume.sharedProfile = profile;
         }
     }

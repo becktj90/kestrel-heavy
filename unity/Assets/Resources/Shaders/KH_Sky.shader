@@ -24,6 +24,7 @@ Shader "Kestrel/Sky"
         _Eq2 ("eq z", Vector) = (0, 1, 0, 0)
         _GalN ("galactic north", Vector) = (0.2, 0.4, 0.9, 0)
         _StarTex ("star tex size", Vector) = (512, 256, 0, 0)
+        _Filmic ("undo tone curve, exposure, gain", Vector) = (0, 1, 1, 0)
         _Stars ("Stars", 2D) = "black" {}
     }
 
@@ -59,6 +60,7 @@ Shader "Kestrel/Sky"
                 float4 _Eq2;
                 float4 _GalN;
                 float4 _StarTex;
+                float4 _Filmic;
             CBUFFER_END
 
             TEXTURE2D(_Stars);
@@ -207,6 +209,24 @@ Shader "Kestrel/Sky"
                 return KillMagenta(sampleCol) * starMask;
             }
 
+            // The colour to draw so the screen shows c after the ACES curve. Same maths as FilmicCurve.Before.
+            float3 UndoFilmic(float3 c)
+            {
+                const float3 lumW = float3(0.272229, 0.674082, 0.0536895);
+                c = (c <= 0.04045 ? c / 12.92 : pow(max((c + 0.055) / 1.055, 1e-6), 2.4)) / _Filmic.z;
+                c = float3(dot(c, float3(0.613097, 0.339523, 0.047379)), dot(c, float3(0.070194, 0.916356, 0.013452)),
+                           dot(c, float3(0.020616, 0.109570, 0.869815)));
+                float lum = dot(c, lumW);
+                c = clamp((c - 0.07 * lum) / 0.93 * pow(max(lum, 1e-7), 0.019264), 0.0, 0.95);
+                float3 qa = 1.0 - 0.983729 * c, qb = 0.0245786 - 0.432951 * c, qc = 0.000090537 + 0.238081 * c;
+                c = (sqrt(qb * qb + 4.0 * qa * qc) - qb) / (2.0 * qa);
+                c = max(0.0, (c - 0.04 * dot(c, lumW)) / 0.96);
+                c = float3(dot(c, float3(1.704790, -0.621689, -0.083243)), dot(c, float3(-0.130263, 1.140829, -0.010550)),
+                           dot(c, float3(-0.024009, -0.129000, 1.153248)));
+                c = max(0.0, c) / _Filmic.y;
+                return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(max(c, 1e-6), 1.0 / 2.4) - 0.055;
+            }
+
             half4 frag(Varyings input) : SV_Target
             {
                 // Screen-linear dirWS keeps stars round; where a near-clipped cube face makes it wrong (non-finite,
@@ -257,7 +277,9 @@ Shader "Kestrel/Sky"
                 float reveal = saturate(1.0 - skyLum);
                 col += starCol * _Params.y * sunMask * lerp(1.35, 2.85, reveal);
 
-                return half4(saturate(KillMagenta(col)), 1);
+                float3 shown = saturate(KillMagenta(col));
+                if (_Filmic.x > 0.5) shown = UndoFilmic(shown);
+                return half4(shown, 1);
             }
             ENDHLSL
         }

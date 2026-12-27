@@ -175,7 +175,10 @@ namespace Kestrel.Site
 
         static void PushFog(Material m, Vector4 range)
         {
-            m.SetColor(FogColorId, RenderSettings.fogColor);
+            // Haze has to meet the sky, which undoes the tone curve for itself.
+            var haze = RenderSettings.fogColor;
+            if (Kestrel.Kit.FilmicCurve.On) Kestrel.Kit.FilmicCurve.Before(ref haze.r, ref haze.g, ref haze.b);
+            m.SetColor(FogColorId, haze);
             m.SetVector(FogRangeId, range);
         }
     }
