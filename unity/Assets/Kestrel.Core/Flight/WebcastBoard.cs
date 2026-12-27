@@ -105,17 +105,18 @@ namespace Kestrel.Core.Flight
         /// In flight "Short on speed" is <paramref name="shortOnSpeed"/>: the caller's LiveSpare has stayed below zero for
         /// LiveSpare.HoldS (Δv on board against the Δv still needed). The speed share of the budget no longer decides it.
         /// </summary>
+        /// <param name="qLimitKpa">The airframe's structural limit, kPa (null when unknown): HEATING and "Q x of y" read against it.</param>
         /// <param name="verdict">The one predictor verdict for this design (DECISIONS #83). When known, the count line and
         /// in-flight "short" cue follow it; when null the sheet spare/shortfall is used as before.</param>
         /// <param name="shortOnSpeed">The caller's held live spare (LiveSpare.Short): the live sim has stayed below zero
         /// for 3 s (DECISIONS #90). The in-flight "short" cue reads this, not the speed share of the budget.</param>
-        public static DesignPulse Pulse(bool flying, double altitudeM, double speedMps, double requiredMps, double spareMps, double qPa, double? maxQKpa, string orbitLabel, double goalAltM = 0, FlightVerdict verdict = null, bool shortOnSpeed = false)
+        public static DesignPulse Pulse(bool flying, double altitudeM, double speedMps, double requiredMps, double spareMps, double qPa, double? qLimitKpa, string orbitLabel, double goalAltM = 0, FlightVerdict verdict = null, bool shortOnSpeed = false)
         {
             double req = requiredMps > 1 ? requiredMps : 1;
             double frac = flying ? speedMps / req : 0;
             double heat = 0;
-            if (maxQKpa.HasValue && maxQKpa.Value > 0.1)
-                heat = (qPa / 1000.0) / maxQKpa.Value;
+            if (qLimitKpa.HasValue && qLimitKpa.Value > 0.1)
+                heat = (qPa / 1000.0) / qLimitKpa.Value;
             string trip = string.IsNullOrEmpty(orbitLabel) ? "this trip" : orbitLabel;
             var pulse = new DesignPulse { SpeedFraction = frac, HeatFraction = heat };
             if (!flying)
@@ -140,7 +141,7 @@ namespace Kestrel.Core.Flight
             else if (pastHop) pulse.Verdict = VerdictPastGoal;
             else if (shortOnSpeed) pulse.Verdict = VerdictShort;
             else pulse.Verdict = VerdictOnTrack;
-            string q = maxQKpa.HasValue ? $" · Q {qPa / 1000:0} of {maxQKpa.Value:0} kPa" : $" · Q {qPa / 1000:0} kPa";
+            string q = qLimitKpa.HasValue ? $" · Q {qPa / 1000:0} of {qLimitKpa.Value:0} kPa" : $" · Q {qPa / 1000:0} kPa";
             pulse.Detail = $"{speedMps / 1000:0.00} of {req / 1000:0.00} km/s{q}";
             return pulse;
         }

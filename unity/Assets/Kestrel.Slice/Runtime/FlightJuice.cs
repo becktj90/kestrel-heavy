@@ -49,13 +49,18 @@ namespace Kestrel.Slice
             if (body != null) body.color = baseColor;
         }
 
-        public void Present(FlightDriver flight, float vehicleHeight, double qLimPa, bool reduced, float dt)
+        public void Present(FlightDriver flight, float vehicleHeight, bool reduced, float dt)
         {
             if (flight == null || flight.Sim == null)
             {
                 Reset();
                 return;
             }
+            // Every danger cue reads the airframe's structural limit (the ascent director's vehicle), not the predicted
+            // peak, so the tint, the buffet and CLOSE CALL mean the rocket really came close.
+            var vehicle = flight.Decisions != null ? flight.Decisions.Vehicle : null;
+            double qLimPa = vehicle != null ? vehicle.QLimPa : 0;
+            double mass = flight.Sim.Y[4];
             var sample = new FlightSample
             {
                 Running = flight.Running,
@@ -70,15 +75,13 @@ namespace Kestrel.Slice
                 AttitudeDeg = flight.AttitudeDeg,
                 VehicleHeight = vehicleHeight,
                 QLimitPa = qLimPa,
+                FeltG = CameraRig.FeltG(flight.Sim.Thrusting, flight.Sim.LastThrust, mass),
                 Health01 = flight.Lost ? 0 : 1,
                 Fuel01 = flight.Sim.PropellantFraction,
                 Stage = flight.Sim.StageIdx,
             };
             presenter.Step(sample, dt, reduced);
-            // Max-Q's share is against the airframe's structural limit (the ascent director's vehicle), not the
-            // predicted peak the presenter's qLimPa carries, so CLOSE CALL means the rocket really came close.
-            var vehicle = flight.Decisions != null ? flight.Decisions.Vehicle : null;
-            moments.Step(sample, vehicle != null ? vehicle.QLimPa : 0, dt);
+            moments.Step(sample, qLimPa, dt);
             Lead = new Vector3((float)presenter.LeadX, (float)presenter.LeadY, 0f);
             Shake = new Vector3((float)presenter.ShakeX, (float)presenter.ShakeY, 0f);
             Fov = BaseFov * Mathf.Clamp((float)presenter.FovScale, 0.9f, 1.15f);
