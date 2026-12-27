@@ -2543,9 +2543,10 @@ namespace Kestrel.Slice
                     label.style.unityFontStyleAndWeight = mark.Upcoming ? FontStyle.Bold : FontStyle.Normal;
                     label.style.left = tags[i].Box.X * upp;
                     label.style.top = tags[i].Box.Y * upp;
-                    // The chip hugs the text: three points of padding each side, outside the width the tag was wrapped for.
+                    // Three points of padding each side, outside the width the tag was wrapped for. The width is set, not a maximum:
+                    // a box that shrinks to its text broke single words over two lines (CI t003: "Liftoff" at the SE).
                     label.style.paddingLeft = label.style.paddingRight = 3f * upp;
-                    label.style.maxWidth = (tags[i].Box.W + 6f) * upp;
+                    label.style.width = (tags[i].Box.W + 6f) * upp;
                     label.style.backgroundColor = new Color(RailInk.ChipR, RailInk.ChipG, RailInk.ChipB, RailInk.ChipAlpha);
                     label.style.borderTopLeftRadius = label.style.borderTopRightRadius = label.style.borderBottomLeftRadius = label.style.borderBottomRightRadius = 4f * upp;
                     // TrajectoryWatch.Tags budgets font + 3 pt a line, but the HUD face draws a taller line (CI t017: an 11 pt
