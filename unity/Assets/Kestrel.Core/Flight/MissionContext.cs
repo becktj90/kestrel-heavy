@@ -110,6 +110,8 @@ namespace Kestrel.Core.Flight
         public MissionTarget Target = new MissionTarget();
         public readonly List<MissionRequirement> Requirements = new List<MissionRequirement>();
         public readonly List<string> BonusGoals = new List<string>();
+        /// <summary>The same goals with their limits, for the result card (<see cref="BonusJudge"/>).</summary>
+        public readonly List<BonusGoal> BonusSpecs = new List<BonusGoal>();
         public double BudgetKc, RewardKc;
         public ulong Seed;
         public string Weather, Site, TimeOfDay;
@@ -273,10 +275,12 @@ namespace Kestrel.Core.Flight
             if (!string.IsNullOrEmpty(card.PayloadName)) PayloadName = card.PayloadName;
             if (!string.IsNullOrEmpty(card.EngineerLine)) EngineerLine = card.EngineerLine;
             BonusGoals.Clear();
+            BonusSpecs.Clear();
             for (int i = 0; i < card.Bonuses.Count; i++)
             {
                 var bonus = card.Bonuses[i];
                 if (bonus == null) continue;
+                BonusSpecs.Add(bonus);
                 if (!string.IsNullOrEmpty(bonus.Label)) BonusGoals.Add(bonus.Label);
                 else if (!string.IsNullOrEmpty(bonus.Id)) BonusGoals.Add(bonus.Id);
             }

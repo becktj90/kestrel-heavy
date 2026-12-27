@@ -34,6 +34,8 @@ namespace Kestrel.Core.Ui
         public const string ReportGap = "report-gap";
         /// <summary>New personal-best line on a pass that improved a metric.</summary>
         public const string ReportPb = "report-pb";
+        /// <summary>The briefing's optional goals, hit or missed (FlightDebrief.BonusLine).</summary>
+        public const string ReportBonus = "report-bonus";
 
         /// <summary>The six exits that must be on screen, tap targets, without scrolling at every size.</summary>
         public static readonly string[] ReportExits = { ReportFix, ReportNext, ReportRetry, ReportDesigner, ReportMissions, ReportHome };

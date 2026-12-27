@@ -162,6 +162,18 @@ namespace Kestrel.Slice
                 }
             }
             Quote(facts);
+            if (result != null)
+                facts.Bonus = new BonusFacts
+                {
+                    PeakG = result.maxG > 0 ? result.maxG : double.NaN,
+                    MaxQKpa = result.maxQ > 0 ? result.maxQ / 1000.0 : double.NaN,
+                    ApoKm = facts.ApoKm, PeriKm = result.orbit.periAlt / 1000.0,
+                    CostKc = facts.EconomyKnown ? facts.CostKc : double.NaN,
+                    Margin = facts.RequiredMps > 1 ? facts.Margin : double.NaN,
+                    LandingGrade = facts.LandingGrade, LandingMissM = facts.LandingOffsetM,
+                    StrapOns = design != null ? design.StrapOnCount : (int?)null,
+                    StageTaps = facts.Skill != null ? facts.Skill.Stages : null,
+                };
             if (GameSession.IsTestFlight)
             {
                 // Test Flight's card reads the sim's own numbers for the rocket that flew (no mission gates).

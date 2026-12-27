@@ -57,9 +57,9 @@ namespace Kestrel.Core.Tests
             Assert.AreEqual(2, card.Bonuses.Count);
             Assert.AreEqual("land-booster", card.Bonuses[0].Id);
             Assert.AreEqual("Land the booster", card.Bonuses[0].Label);
-            Assert.AreEqual("peak-g", card.Bonuses[1].Id);
-            Assert.AreEqual("Keep peak g under 4", card.Bonuses[1].Label);
-            Assert.AreEqual(4, card.Bonuses[1].MaxG);
+            Assert.AreEqual("air-load", card.Bonuses[1].Id);
+            Assert.AreEqual("Keep air load under 35 kPa", card.Bonuses[1].Label);
+            Assert.AreEqual(35, card.Bonuses[1].MaxQKpa);
             StringAssert.Contains("Wind ", card.StatusLine);
             StringAssert.Contains("Pad: ", card.StatusLine);
             StringAssert.Contains("Seed ", card.StatusLine);

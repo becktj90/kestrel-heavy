@@ -94,7 +94,7 @@ namespace Kestrel.Game.Tests
             Assert.AreEqual("12 m3 · Diameter 2 m", board.Fit);
             Assert.AreEqual("Circular orbit 500 km", board.Target);
             CollectionAssert.AreEqual(new[] { "Peak g at most 6" }, board.Requirements);
-            CollectionAssert.AreEqual(new[] { "Land the booster", "Keep peak g under 4" }, board.Bonuses);
+            CollectionAssert.AreEqual(new[] { "Land the booster", "Keep air load under 35 kPa" }, board.Bonuses);
             Assert.AreEqual("Budget 140,000 Kc", board.Budget);
             Assert.AreEqual("Reward 140,000 Kc", board.Reward);
             Assert.AreEqual("Gentle off.", board.Gentle);

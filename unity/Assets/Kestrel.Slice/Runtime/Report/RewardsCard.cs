@@ -66,6 +66,8 @@ namespace Kestrel.Slice
 
             scroll.Add(Line("report-stars", debriefSafe.StarsLine, 18, FontStyle.Bold, ReportCardChrome.Cream));
             scroll.Add(Line("report-medals", debriefSafe.MedalsLine, 16, FontStyle.Normal, ReportCardChrome.Sun));
+            if (!string.IsNullOrEmpty(debriefSafe.BonusLine))
+                scroll.Add(Line(UiIds.ReportBonus, debriefSafe.BonusLine, 16, FontStyle.Normal, ReportCardChrome.Cream));
             scroll.Add(Line("report-kc", debriefSafe.KcLine, 16, FontStyle.Normal, ReportCardChrome.Teal));
             if (!string.IsNullOrEmpty(debriefSafe.PbLine))
                 scroll.Add(Line(UiIds.ReportPb, debriefSafe.PbLine, 15, FontStyle.Bold, ReportCardChrome.Sun));
