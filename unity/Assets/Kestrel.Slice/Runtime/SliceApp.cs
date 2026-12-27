@@ -1301,7 +1301,9 @@ namespace Kestrel.Slice
         /// The lathe cone and barrel stay the silhouette; these tubes sit just outside them.</summary>
         void AddAirframe(RocketMeshBuilder.Result r)
         {
+            struts = null; strapStruts = null;
             var poses = new List<Kestrel.Vehicle.StrutPose>();
+            var strapPoses = new List<Kestrel.Vehicle.StrutPose>();
             if (r.interstages != null)
                 for (int i = 0; i < r.interstages.Count; i++)
                 {
@@ -1313,13 +1315,35 @@ namespace Kestrel.Slice
                 {
                     var t = r.tanks[i];
                     if (t.BarrelLength <= 0.2f || t.Radius <= 0.05f) continue;
-                    poses.Add(Kestrel.Vehicle.AirframeLayout.RacewayRun(t.Offset.x, t.Offset.y, t.Offset.z, t.Radius, t.BarrelBottom, t.BarrelLength));
+                    (t.StrapOn ? strapPoses : poses).Add(Kestrel.Vehicle.AirframeLayout.RacewayRun(t.Offset.x, t.Offset.y, t.Offset.z, t.Radius, t.BarrelBottom, t.BarrelLength));
                 }
-            if (poses.Count == 0) return;
+            struts = Struts(poses);
+            strapStruts = Struts(strapPoses);
+        }
+
+        Kestrel.Vehicle.StrutCluster Struts(List<Kestrel.Vehicle.StrutPose> poses)
+        {
+            if (poses.Count == 0) return null;
             var cluster = rocketGO.AddComponent<Kestrel.Vehicle.StrutCluster>();
             cluster.ViewCamera = cam;
             cluster.Gate = rocketGO.GetComponent<MeshRenderer>();
             cluster.Init(poses, Kestrel.Kit.KitBudgets.Medium);
+            return cluster;
+        }
+
+        // The trim on the core, and on strap-ons, which leave at another time.
+        Kestrel.Vehicle.StrutCluster struts, strapStruts;
+        Kestrel.Vehicle.LiveryCluster livery, strapLivery;
+
+        /// <summary>A stage or booster that has separated takes its rings, struts and decals with it.</summary>
+        void DropTrim()
+        {
+            float kept = staging != null ? staging.KeptBase : 0f;
+            bool straps = staging == null || !staging.StrapsGone;
+            if (struts != null) struts.KeptBase = kept;
+            if (livery != null) livery.KeptBase = kept;
+            if (strapStruts != null) strapStruts.enabled = straps;
+            if (strapLivery != null) strapLivery.enabled = straps;
         }
 
         /// <summary>Deployed legs and grid fins, only when the design asks for them. Stock Kestrel Heavy has both.</summary>
@@ -1360,8 +1384,10 @@ namespace Kestrel.Slice
         /// on the first stage. Paint comes from the livery colours, not a stripe texture.</summary>
         void AddLivery(RocketMeshBuilder.Result r)
         {
+            livery = null; strapLivery = null;
             if (r.tanks == null || r.tanks.Count == 0) return;
             var marks = new List<Kestrel.Vehicle.LiveryMark>();
+            var strapMarks = new List<Kestrel.Vehicle.LiveryMark>();
             bool accentUsed = false;
             for (int i = 0; i < r.tanks.Count; i++)
             {
@@ -1369,15 +1395,22 @@ namespace Kestrel.Slice
                 if (t.BarrelLength <= 0.5f || t.Radius <= 0.05f) continue;
                 bool accent = !accentUsed && t.Stage == 0 && !t.StrapOn;
                 if (accent) accentUsed = true;
-                marks.AddRange(Kestrel.Vehicle.LiveryLayout.Tank(t.Offset.x, t.Offset.y, t.Offset.z, t.Radius, t.BarrelBottom, t.BarrelLength, accent));
+                (t.StrapOn ? strapMarks : marks).AddRange(Kestrel.Vehicle.LiveryLayout.Tank(t.Offset.x, t.Offset.y, t.Offset.z, t.Radius, t.BarrelBottom, t.BarrelLength, accent));
             }
-            if (marks.Count == 0) return;
             var accentCol = new Color(0.10f, 0.24f, 0.43f);
             if (design != null) ColorUtility.TryParseHtmlString(design.liveryAccent, out accentCol);
+            livery = Livery(marks, accentCol);
+            strapLivery = Livery(strapMarks, accentCol);
+        }
+
+        Kestrel.Vehicle.LiveryCluster Livery(List<Kestrel.Vehicle.LiveryMark> marks, Color accent)
+        {
+            if (marks.Count == 0) return null;
             var cluster = rocketGO.AddComponent<Kestrel.Vehicle.LiveryCluster>();
             cluster.ViewCamera = cam;
             cluster.Gate = rocketGO.GetComponent<MeshRenderer>();
-            cluster.Init(marks, Kestrel.Kit.KitBudgets.Medium, accentCol);
+            cluster.Init(marks, Kestrel.Kit.KitBudgets.Medium, accent);
+            return cluster;
         }
 
         /// <summary>Separation seams, base ring and shoulder on the fairing. The ogive lathe is unchanged, so plume height stays put.</summary>
@@ -2219,6 +2252,7 @@ namespace Kestrel.Slice
 
         void LateUpdate()
         {
+            DropTrim();
             if (padLights != null && flight != null) padLights.SetPlume((float)flight.ThrustFraction, (float)flight.Altitude);
             if (sky != null && flight != null)
             {

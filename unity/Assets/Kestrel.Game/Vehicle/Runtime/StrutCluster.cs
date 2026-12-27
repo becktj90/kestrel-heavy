@@ -12,6 +12,8 @@ namespace Kestrel.Vehicle
         public Camera ViewCamera;
         public int Quality = KitBudgets.Medium;
         public Renderer Gate;
+        /// <summary>Set each frame in flight: detail below this rocket height left with its stage (StageTrim).</summary>
+        public float KeptBase;
 
         List<StrutPose> _poses = new List<StrutPose>();
         InstanceBatch _batch;
@@ -44,7 +46,8 @@ namespace Kestrel.Vehicle
             if (_batch == null || _local.Length == 0) return;
             var l2w = transform.localToWorldMatrix;
             _batch.Clear();
-            for (int i = 0; i < _local.Length; i++) _batch.Add(l2w * _local[i]);
+            for (int i = 0; i < _local.Length; i++)
+                if (StageTrim.Kept(_local[i].m13, KeptBase)) _batch.Add(l2w * _local[i]);
             _batch.Draw(cam.transform.position, Quality, null);
         }
 
