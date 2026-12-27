@@ -38,6 +38,29 @@ namespace Kestrel.Game.Environment.Tests
             Assert.That(Mathf.Abs(b.W.Z), Is.EqualTo(DebrisMath.SpinFromImpulse(22500f, 3.6f, DebrisMath.CylinderInertia(9000f, 1.8f, 30f))).Within(1e-5f));
         }
 
+        [TestCase(2, true, false, true, TestName = "AFastSpentStageSmearsOnHigh")]
+        [TestCase(2, true, true, false, TestName = "NoSmearUnderReduceMotion")]
+        [TestCase(2, false, false, false, TestName = "NoSmearWhenSwitchedOff")]
+        [TestCase(1, true, false, false, TestName = "NoSmearOnMedium")]
+        public void SpentStageSmear(int quality, bool enabled, bool reduce, bool expected)
+        {
+            Assert.That(FxMaterials.Usable(Resources.Load<Shader>(MotionSmear.ShaderPath)), Is.True, "the smear shader compiles");
+            ExplosionFx.QualityOverride = quality;   // before the first event, which builds the pools
+            MotionSmear.Enabled = enabled;
+            try
+            {
+                CinematicEvents.StageSeparation(0f, 20f, 0f, 0f, 0f, 0f, 1, 9000f, 30f, 1.8f, 22500f, 3.6f, 14f, reduce);
+                int slot = fx.World.SlotOf(CinematicEvents.LastDebrisHandle);
+                fx.Tick(0.01f);
+                Assert.That(fx.Smearing(slot), Is.False, "a stage that has barely moved is sharp");
+                for (int i = 0; i < 60; i++) fx.Tick(0.03f);
+                Assert.That(fx.Smearing(slot), Is.EqualTo(expected));
+                CinematicEvents.DebrisClear();
+                Assert.That(fx.Smearing(slot), Is.False, "cleared with the debris");
+            }
+            finally { MotionSmear.Enabled = true; }
+        }
+
         [Test]
         public void FairingMakesTwoHalvesLeavingOppositeWays()
         {
