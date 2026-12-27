@@ -89,6 +89,68 @@ namespace Kestrel.Core.Tests
             Assert.IsEmpty(bad, string.Join("\n", bad));
         }
 
+        /// <summary>A4: a YES names the one limit it comes closest to. KH-4 read "44% spare" and nothing else while its cargo took 91% of
+        /// the g it is rated for.</summary>
+        [Test]
+        public void AYes_NamesItsTightestLimit()
+        {
+            foreach (var m in StarterFixture.Campaign.Missions)
+            {
+                var r = StarterFixture.Rocket(m.Id);
+                r.SetChoice(r.Default);
+                var o = SimpleDesigner.Read(r, true);
+                var v = r.Verdict();
+                Assert.AreNotEqual(SimpleLimit.None, o.Limit, m.Id);
+                Assert.That(o.Legend, Does.StartWith("Tightest: "), m.Id);
+                Assert.That(o.Legend.Length, Is.LessThanOrEqualTo(31), m.Id + ": fits beside the stars: " + o.Legend);
+                Assert.That(v.AirLoadShare, Is.InRange(0.01, 1.0), m.Id);
+                Assert.That(v.GShare, Is.InRange(0.01, 1.0), m.Id);
+                if (m.TargetKind == "apogee") Assert.AreNotEqual(SimpleLimit.Fuel, o.Limit, m.Id + ": a hop's spare is its aim, not a limit");
+            }
+            var kh4 = StarterFixture.Rocket("m4");
+            kh4.SetChoice(kh4.Default);
+            Assert.AreEqual(SimpleLimit.GForce, SimpleDesigner.Read(kh4, true).Limit);
+        }
+
+        [Test]
+        public void Tightest_PicksTheLeastRoom()
+        {
+            var orbit = StarterFixture.Campaign.Mission(4);
+            SimpleLimit Of(double spare, double push, double air, double g) => SimpleDesigner.Tightest(
+                new SimpleMeterReading { Spare = spare, LiftoffPush = push }, new StarterVerdict { AirLoadShare = air, GShare = g }, orbit);
+            Assert.AreEqual(SimpleLimit.Fuel, Of(0.03, 1.8, 0.7, 0.8));
+            Assert.AreEqual(SimpleLimit.LiftoffPush, Of(0.3, 1.05, 0.7, 0.8));
+            Assert.AreEqual(SimpleLimit.AirLoad, Of(0.3, 1.8, 0.97, 0.8));
+            Assert.AreEqual(SimpleLimit.GForce, Of(0.3, 1.8, 0.7, 0.96));
+            Assert.AreEqual(SimpleLimit.None, Of(double.NaN, double.NaN, double.NaN, double.NaN));
+        }
+
+        /// <summary>The odds chip against the live pad: small fuel trims re-roll the pad's engine draw (the seed is the design's hash).</summary>
+        [Test]
+        public void EngineFaultOdds_MatchWhatThePadRolls()
+        {
+            var mission = StarterFixture.Campaign.Mission(10);
+            var r = StarterFixture.Rocket("m10");
+            r.SetChoice(r.Default);
+            var chip = SimpleDesigner.OddsChip(r, SimpleDesigner.Read(r, true));
+            Assert.That(chip, Is.Not.Null);
+            Assert.That(chip.Text, Does.Match("^Engine fault: 1 in [0-9]+$"));
+            var home = r.BuildDesign();
+            double odds = FailureMonitor.Create(r.Catalog, Design.FromJson(home), 0).EngineLossOdds();
+            int lost = 0, n = 60;
+            for (int i = 0; i < n; i++)
+            {
+                var json = JsonMut.CloneObject(home);
+                var s0 = (JsonObject)json.Arr("stages")[0];
+                JsonMut.Set(s0, "propMass", s0.Num("propMass") * (1 - 0.0002 * i));
+                var f = LivePadLoop.Fly(r.Catalog, mission, Design.FromJson(json), true).failure;
+                if (f != null && f.kind == "engine-out") lost++;
+            }
+            double sigma = Math.Sqrt(odds * (1 - odds) / n);
+            Assert.That((double)lost / n, Is.EqualTo(odds).Within(3 * sigma), lost + " of " + n + " against " + odds);
+            Assert.IsNull(SimpleDesigner.OddsChip(r, new SimpleMeterReading { State = SimpleMeterState.No }), "only a YES carries odds");
+        }
+
         /// <summary>A Unity-sized slice of the grid (every mission, the corner settings); the dotnet sweep below runs it all.</summary>
         [Test]
         public void MeterMatchesTheFlight_OnTheCornerSettings()

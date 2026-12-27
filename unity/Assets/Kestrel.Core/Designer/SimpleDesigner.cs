@@ -23,6 +23,9 @@ namespace Kestrel.Core.Designer
     /// <summary>Which control changed last (for the "just changed" row label and the rocket callout).</summary>
     public enum SimpleRow { None, Stages, Engine, Tank }
 
+    /// <summary>What a passing flight has least room on.</summary>
+    public enum SimpleLimit { None, Fuel, LiftoffPush, AirLoad, GForce }
+
     /// <summary>What the meter says about the current setting.</summary>
     public sealed class SimpleMeterReading
     {
@@ -49,6 +52,8 @@ namespace Kestrel.Core.Designer
         public string Cause;
         /// <summary>"Too heavy for one Kestrel engine": the one-line problem over the fix button (empty on YES).</summary>
         public string Problem = "";
+        /// <summary>On a YES, the one limit this flight comes closest to (<see cref="SimpleDesigner.Tightest"/>), or None.</summary>
+        public SimpleLimit Limit;
         /// <summary>True when the push is under the weight: the reason reads "can't lift off".</summary>
         public bool CantLiftOff;
     }
@@ -193,7 +198,8 @@ namespace Kestrel.Core.Designer
                 int pct = (int)Math.Round(spare * 100);
                 o.Verdict = pct >= 1 ? "YES · " + pct.ToString(CultureInfo.InvariantCulture) + "% spare" : "YES · just makes it";
                 o.Stars = PredictStars(r, v);
-                o.Legend = ReachLegend(o);
+                o.Limit = Tightest(o, v, m);
+                o.Legend = o.Limit == SimpleLimit.None ? ReachLegend(o) : TightLine(o, v);
                 o.StarLine = "Up to " + Stars(o.Stars) + (o.Stars < 3 ? "  ·  " + StarTarget() : "");
                 return o;
             }
@@ -215,6 +221,47 @@ namespace Kestrel.Core.Designer
             o.Fill = chk.Required > 1 && !double.IsNaN(chk.DeltaV) ? Clamp01(chk.DeltaV / (chk.Required * BarSpan)) : 0;
             // Stars no longer depend on delta-v margin (SkillStars), so the bar carries no star band; the star line says it.
             o.StarLo = o.StarHi = 0;
+        }
+
+        /// <summary>Room left, as a share, for a fully comfortable push off the pad: 1.4x weight or more.</summary>
+        const double EasyPush = 0.4;
+
+        /// <summary>
+        /// The limit a passing flight comes closest to. Room is 1 minus the share used for air load and g (from the predictor's
+        /// own flight), the spare speed, and how far the liftoff push is over the weight. A hop's spare is left out: a hop
+        /// aims at a height, so "0% spare" there is on target, not close to failing.
+        /// </summary>
+        public static SimpleLimit Tightest(SimpleMeterReading o, StarterVerdict v, CampaignMission m)
+        {
+            var best = SimpleLimit.None;
+            double least = double.PositiveInfinity;
+            void Consider(SimpleLimit limit, double room)
+            {
+                if (double.IsNaN(room) || room >= least) return;
+                least = room;
+                best = limit;
+            }
+            if (v == null || o == null) return best;
+            Consider(SimpleLimit.AirLoad, 1 - v.AirLoadShare);
+            Consider(SimpleLimit.GForce, 1 - v.GShare);
+            if (m == null || m.TargetKind != "apogee") Consider(SimpleLimit.Fuel, o.Spare);
+            if (o.LiftoffPush < 1 + EasyPush) Consider(SimpleLimit.LiftoffPush, o.LiftoffPush - 1);
+            return best;
+        }
+
+        static string TightLine(SimpleMeterReading o, StarterVerdict v)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            // Shares round down: a passing flight never reads 100% of a limit.
+            string Share(double x) => Math.Floor(x * 100).ToString("0", inv) + "% of max";
+            switch (o.Limit)
+            {
+                case SimpleLimit.AirLoad: return "Tightest: air load, " + Share(v.AirLoadShare);
+                case SimpleLimit.GForce: return "Tightest: g-force, " + Share(v.GShare);
+                case SimpleLimit.LiftoffPush: return "Tightest: push, " + (Math.Floor(o.LiftoffPush * 100) / 100).ToString("0.00", inv) + "× weight";
+                case SimpleLimit.Fuel: return "Tightest: fuel, " + Math.Round(o.Spare * 100).ToString("0", inv) + "% spare";
+            }
+            return "";
         }
 
         static double Clamp01(double v) => double.IsNaN(v) ? 0 : Math.Max(0, Math.Min(1, v));
@@ -317,6 +364,19 @@ namespace Kestrel.Core.Designer
             double dc = Cost(r, r.Choice) - Cost(r, before);
             if (Math.Abs(dc) >= 50) list.Add(new SimpleChip((dc > 0 ? "+" : "−") + KcShort(Math.Abs(dc)), 0));
             return list;
+        }
+
+        /// <summary>
+        /// A YES is about the design. An engine can still quit by chance, and the predictor does not roll that, so the
+        /// designer says how likely it is: "Engine fault: 1 in 11". Null when not a YES, or rarer than 1 in 100.
+        /// </summary>
+        public static SimpleChip OddsChip(StarterRocket r, SimpleMeterReading o)
+        {
+            if (r == null || o == null || o.State != SimpleMeterState.Yes) return null;
+            var d = Design.FromJson(r.BuildDesign());
+            double odds = FailureMonitor.Engages(d) ? FailureMonitor.Create(r.Catalog, d, 0).EngineLossOdds() : 0;
+            if (!(odds >= 0.01)) return null;
+            return new SimpleChip("Engine fault: 1 in " + Math.Round(1 / odds).ToString("0", CultureInfo.InvariantCulture), 0);
         }
 
         /// <summary>The liftoff push the chips and the help ask for: over 1.2× clears the tower briskly.</summary>

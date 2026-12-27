@@ -499,6 +499,24 @@ namespace Kestrel.Core.Flight
 
         public double ThrustFactor => scratch.thrustFactor > 0 ? scratch.thrustFactor : 1;
         public double QLimPa => qLimPa;
+
+        /// <summary>The chance that the engine rolls end this flight, 0..1, from the same per-stage engines and reliability
+        /// <see cref="Evaluate"/> rolls against. A redundant cluster of <see cref="FailureModel.EngineOutMinCount"/> or more is taken to
+        /// ride through one engine out. 0 when gentle: no engine is rolled there.</summary>
+        public double EngineLossOdds()
+        {
+            if (gentle || infos == null) return 0;
+            double keep = 1;
+            foreach (var s in infos)
+            {
+                if (s.engines <= 0 || !(s.reliability > 0) || s.reliability >= 1) continue;
+                double all = Math.Pow(s.reliability, s.engines);
+                if (s.redundant && s.engines >= FailureModel.EngineOutMinCount)
+                    all += s.engines * Math.Pow(s.reliability, s.engines - 1) * (1 - s.reliability);
+                keep *= Math.Min(1, all);
+            }
+            return 1 - keep;
+        }
         public double MinStability => scratch.minStability;
         public double MinCar => scratch.minCar;
 
@@ -577,9 +595,7 @@ namespace Kestrel.Core.Flight
             }
             if (list.Count == 0) list.Add(new Info());
             double qLim = StructuralQLimPa(c, d);
-            double maxG = 8;
-            if (c != null && d != null && d.payloadType != null && c.PayloadById.TryGetValue(d.payloadType, out var pl) && pl.maxG > 0 && pl.maxG < maxG)
-                maxG = pl.maxG;
+            double maxG = GLimit(c, d);
             double maxT = 0;
             if (c != null && d != null && d.fairingMaterial != null && c.MaterialById.TryGetValue(d.fairingMaterial, out var fm))
                 maxT = fm.maxTempK;
@@ -590,6 +606,15 @@ namespace Kestrel.Core.Flight
             var built = list.ToArray();
             var schedule = ScheduleOf(built, d, land, designHash, missionSeed);
             return new FailureMonitor(built, knots, qLim, maxG, maxT, heat, vleg, land, GentleTier(d), designHash, missionSeed, schedule, d != null && d.StrapOnCount > 0);
+        }
+
+        /// <summary>The g that ends the flight: 8, or the payload's own rating when lower.</summary>
+        public static double GLimit(Catalog c, Design d)
+        {
+            double maxG = 8;
+            if (c != null && d != null && d.payloadType != null && c.PayloadById.TryGetValue(d.payloadType, out var pl) && pl.maxG > 0 && pl.maxG < maxG)
+                maxG = pl.maxG;
+            return maxG;
         }
 
         static EventSchedule ScheduleOf(Info[] infos, Design d, bool landing, ulong designHash, ulong missionSeed)

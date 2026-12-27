@@ -60,6 +60,9 @@ namespace Kestrel.Core.Designer
         /// <summary>The predictor flight's rocket-equation delta-v and peak g (NaN without a flight). The Simple designer
         /// meter scores stars from these with <see cref="MissionScore.Stars"/>, as the result card does.</summary>
         public double IdealDv = double.NaN, MaxG = double.NaN;
+        /// <summary>The flight's peak air load and peak g as a share of what this rocket and its cargo take (1 = breaks).
+        /// NaN without a flight. The Simple designer names the tightest one.</summary>
+        public double AirLoadShare = double.NaN, GShare = double.NaN;
         /// <summary>Top-stage propellant left at cutoff (share), from the flight's skill record; NaN for a hop or a flight
         /// that never measured it. SkillStars.DesignCeiling reads it for the designer's star ceiling.</summary>
         public double FuelSpare = double.NaN;
@@ -109,7 +112,16 @@ namespace Kestrel.Core.Designer
         public static StarterVerdict Judge(Catalog c, Design design, CampaignMission mission, SimResult sim, bool? fits)
         {
             var v = new StarterVerdict { Failure = sim?.failure, Outcome = sim?.outcome };
-            if (sim != null) { v.IdealDv = sim.idealDeltaV; v.MaxG = sim.maxG; }
+            if (sim != null)
+            {
+                v.IdealDv = sim.idealDeltaV; v.MaxG = sim.maxG;
+                if (c != null && design != null)
+                {
+                    double q = FailureMonitor.StructuralQLimPa(c, design), g = FailureMonitor.GLimit(c, design);
+                    if (q > 0) v.AirLoadShare = sim.maxQ / q;
+                    if (g > 0) v.GShare = sim.maxG / g;
+                }
+            }
             if (fits == false) { v.Cause = Fit; return v; }
             v.Cause = CauseOf(v.Failure);
             if (v.Cause != null || v.Failure != null || sim == null || mission == null) return v;
