@@ -91,13 +91,16 @@ namespace Kestrel.Core.Flight
         {
             if (ev == null) return "";
             // The pad rolls chance faults from the design and the mission seed, so an unchanged retry repeats the fault.
-            if (ByChance(ev)) return "Bad luck, but the same rocket meets it again. Change the fuel a little first.";
+            const string redraw = "Bad luck, but the same rocket meets it again. Change the fuel a little first.";
+            // A gust that folds the legs has an obvious fix, so the landing card names it: heavier legs take the gust.
+            bool gustedLegs = ev.kind == "leg-collapse" && ev.gusted;
+            if (ByChance(ev) && !gustedLegs) return redraw;
             string first = FirstFix(ev);
             if (first.Length == 0) return "";
             if (starterCan != null)
             {
                 string simple = Designer.StarterReadinessCopy.Current.FirstFix(Designer.StarterVerdict.CauseOf(ev), starterCan);
-                if (simple == null) return "Try this first: tap Reset in the designer.";
+                if (simple == null) return gustedLegs ? redraw : "Try this first: tap Reset in the designer.";
                 first = simple + ".";
             }
             return "Try this first: " + first;
