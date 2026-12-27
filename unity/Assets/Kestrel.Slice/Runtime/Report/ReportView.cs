@@ -55,7 +55,7 @@ namespace Kestrel.Slice
                 return TestFlightCardView.Build(debrief.TestCard, frame, reduceMotion, test ?? new TestCardActions { Retry = actions?.Designer, Home = actions?.Home });
             if (debrief != null)
                 return RewardsCard.Build(failure, log, frame, reduceMotion, onFix, debrief, actions);
-            var link = FixField.For(failure != null ? failure.kind : "");
+            var link = failure != null ? FixField.For(failure) : FixField.For("");
             var root = new VisualElement { name = RootName, pickingMode = PickingMode.Position };
             root.AddToClassList("post-flight");
             if (reduceMotion) root.AddToClassList("reduce-motion");
@@ -70,7 +70,7 @@ namespace Kestrel.Slice
             string mode = failure != null ? failure.kind : "break";
             var icon = Icon(mode);
             Place(icon, frame.Icon);
-            icon.tooltip = "Failure. " + (failure != null ? FlightDebrief.TitleOf(failure.kind) : "unknown") + ".";
+            icon.tooltip = "Failure. " + (failure != null ? FlightDebrief.TitleOf(failure) : "unknown") + ".";
             root.Add(icon);
 
             var kid = new Label(PlayerText.ForPlayer(failure != null ? failure.kid : "")) { name = "failure-kid" };

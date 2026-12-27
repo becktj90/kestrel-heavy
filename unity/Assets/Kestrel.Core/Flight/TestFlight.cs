@@ -409,7 +409,7 @@ namespace Kestrel.Core.Flight
                     return new TestFlightCard
                     {
                         Outcome = TestOutcome.Failure, Kind = ev.kind ?? "",
-                        Title = FlightDebrief.TitleOf(ev.kind == "axial-overload" ? "structural-maxq" : ev.kind), Kid = ev.kid ?? "",
+                        Title = FlightDebrief.TitleOf(ev), Kid = ev.kid ?? "",
                         Engineer = ev.kind == "axial-overload" && !string.IsNullOrEmpty(ev.engineer) ? ev.engineer : FlightDebrief.NumberLine(ev, null, false),
                     };
             }
