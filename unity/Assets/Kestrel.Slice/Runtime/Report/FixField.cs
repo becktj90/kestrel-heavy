@@ -22,12 +22,18 @@ namespace Kestrel.Slice
         {
             switch (kind)
             {
+                case "axial-overload":
                 case "structural-maxq": return new FixField(kind, "structure", "safetyFactor", "Structure", "Safety factor");
                 case "overg": return new FixField(kind, "guidance", "gLimit", "Guidance", "g limit");
                 case "tumble": return new FixField(kind, "aero", "fins", "Aero", "Fins");
                 case "engine-overpressure": return new FixField(kind, "engines", "engineParams.pc", "Engines", "Chamber pressure");
                 case "bad-mixture": return new FixField(kind, "propellants", "mixtureOffsetPct", "Propellant", "Mixture");
                 case "thermal": return new FixField(kind, "aero", "nose", "Aero", "Nose");
+                // A2: failures the physics files under a broader kind (FailureReason.FixKind).
+                case "base-heat": return new FixField(kind, "engines", "heatShield", "Engines", "Heat shield");
+                case "twr-low": return new FixField(kind, "engines", "engineCount", "Engines", "Engine count");
+                case "hot-staging": return new FixField(kind, "stages", "sepMode", "Stages", "Separation");
+                case "common-bulkhead": return new FixField(kind, "tanks", "commonBulkhead", "Tanks", "Shared tank wall");
                 case "cryo-material": return new FixField(kind, "tanks", "material", "Tanks", "Tank material");
                 case "prop-depletion": return new FixField(kind, "propellants", "propMass", "Propellant", "Propellant load");
                 // F2: a miss with no failure event (DesignerRepair.ReportKind) is a speed shortfall. Same link as
@@ -44,6 +50,9 @@ namespace Kestrel.Slice
                 default: return new FixField(kind ?? "", "structure", "safetyFactor", "Structure", "Safety factor");
             }
         }
+
+        public static FixField For(Kestrel.Core.Flight.FailureEvent failure)
+            => For(Kestrel.Core.Flight.FailureReason.FixKind(failure));
 
         /// <summary>v2 designer controls that already exist. v3 tabs land later; the field id is still the link.</summary>
         public static string ControlId(string field)
