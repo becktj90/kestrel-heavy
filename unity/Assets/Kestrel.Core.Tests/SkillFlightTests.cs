@@ -374,6 +374,29 @@ namespace Kestrel.Core.Tests
             Assert.AreEqual(0.04, d.Skill().FinalPropLeft, 1e-12, "the cutoff step's 4%, not the 8% a step earlier");
         }
 
+        /// <summary>What a real flight sends: the engine is already off at the final state, so the sample carries the full-tank
+        /// stand-in (DirectedFlight.Sample). That read as 100% fuel to spare on every orbital flight.</summary>
+        [Test]
+        public void FuelCheck_WithTheEngineAlreadyOff_KeepsTheLastBurningReading()
+        {
+            var d = AscentDirector.Start(new AscentVehicle { Stages = 1 }, null, null, false, false, false);
+            d.Advance(new AscentSample { T = 100, AltM = 150000, SpeedMps = 7000, Thrusting = true, PropFraction = 0.04 }, 0.2);
+            d.NoteFinal(new AscentSample { T = 100.2, AltM = 150500, SpeedMps = 7010, Thrusting = false, PropFraction = 1 });
+            Assert.AreEqual(0.04, d.Skill().FinalPropLeft, 1e-12);
+        }
+
+        [Test]
+        public void FuelCheck_ReadsARealMargin_OnEveryOrbitalDefault()
+        {
+            foreach (var m in StarterFixture.Campaign.Missions)
+            {
+                if (m.TargetKind == "apogee") continue;
+                var r = StarterFixture.Rocket(m.Id);
+                r.SetChoice(r.Default);
+                Assert.That(r.Verdict().FuelSpare, Is.InRange(0.0, 0.6), m.Id + ": a rocket in orbit has burned most of its top stage");
+            }
+        }
+
         [Test]
         public void MaxQ_SkipDeclines_WithoutAGrade()
         {
