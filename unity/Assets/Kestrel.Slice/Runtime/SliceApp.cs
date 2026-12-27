@@ -60,7 +60,7 @@ namespace Kestrel.Slice
         /// <summary>Fun pass: the STAGE and max-Q grades on the webcast banner (SkillToasts).</summary>
         readonly SkillToasts skillToasts = new SkillToasts();
         bool ascentErrorLogged;
-        double requiredMps, spareMps, hopGoalM; double? maxQKpa; string orbitLabel = "";
+        double requiredMps, spareMps, hopGoalM; string orbitLabel = "";
         // Arcade P1: "Short on speed" reads the live spare (Δv on board against the Δv still needed), held below zero for
         // LiveSpare.HoldS of sim time. Null when the design or its target can't be read; the pill then never shows.
         LiveSpare liveSpare;
@@ -952,6 +952,13 @@ namespace Kestrel.Slice
         {
             flightView = mode;
             FlightCameraStore.Save(mode);
+        }
+
+        /// <summary>The air load that breaks this airframe, kPa: what the live Q reading and HEATING are judged against. Null before launch.</summary>
+        double? QLimitKpa(bool flying)
+        {
+            var vehicle = flying && flight != null && flight.Decisions != null ? flight.Decisions.Vehicle : null;
+            return vehicle != null && vehicle.QLimPa > 1000 ? vehicle.QLimPa / 1000.0 : (double?)null;
         }
 
         /// <summary>Orbit easing rate (per second). Fast enough to track a drag, never a cut.</summary>
@@ -1921,7 +1928,6 @@ namespace Kestrel.Slice
                 requiredMps = hop.RequiredDeltaV();
                 if (sheet != null) spareMps = sheet.totalDeltaV_mps - requiredMps;
             }
-            maxQKpa = sheet != null ? sheet.maxQ_kPa : null;
             orbitLabel = sheet != null ? sheet.orbitLabel : "";
             try
             {
@@ -2282,9 +2288,8 @@ namespace Kestrel.Slice
             // Chase camera, in floating-origin space (vehicle stays near the origin).
             // Smooth the offset from the vehicle, not the absolute position: the vehicle teleports on every
             // floating-origin rebase and moves ~800 m/s at max-Q (see ChaseCamera).
-            double qLim = maxQKpa.HasValue ? maxQKpa.Value * 1000.0 : 0;
             bool reduced = hangarCam != null && hangarCam.ReduceMotion;
-            if (juice != null) juice.Present(flight, rocketHeight, qLim, reduced, Time.deltaTime);
+            if (juice != null) juice.Present(flight, rocketHeight, reduced, Time.deltaTime);
             StepFlightCamera(juice != null ? juice.Fov : FlightJuice.BaseFov, flight.Altitude, juice);
             if (flight.Plume != null) flight.Plume.SetHeightAboveDeck((float)flight.Altitude);
             staging?.Present();
@@ -2536,7 +2541,7 @@ namespace Kestrel.Slice
                 ? WebcastBoard.Coast(flight.Coast)
                 : flying && flight != null && flight.Lost
                 ? WebcastBoard.Lost(flight.Result.failure.kind, alt)
-                : WebcastBoard.Pulse(flying, alt, spd, requiredMps, spareMps, q, maxQKpa, orbitLabel, hopGoalM, countVerdict, shortOnSpeed);
+                : WebcastBoard.Pulse(flying, alt, spd, requiredMps, spareMps, q, QLimitKpa(flying), orbitLabel, hopGoalM, countVerdict, shortOnSpeed);
             hVerdict.text = pulse.Verdict;
             if (ascentHud != null) ascentHud.OnTrack = pulse.Verdict == WebcastBoard.VerdictOnTrack;
             hPulse.text = pulse.Detail;

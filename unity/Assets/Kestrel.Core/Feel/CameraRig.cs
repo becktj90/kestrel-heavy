@@ -36,6 +36,37 @@ namespace Kestrel.Core.Feel
             y = vy * scale * LeadVertical;
         }
 
+        /// <summary>How much the view opens under hard acceleration. It only ever widens, so a portrait frame never crops the stack.</summary>
+        public const double FovAccel = 0.05;
+        /// <summary>Per second. Slow enough to read as weight, quick enough that engine cutoff is felt.</summary>
+        public const double AccelRate = 2.2;
+        /// <summary>Buffet starts at this share of the structural limit and is full at the limit.</summary>
+        public const double BuffetFrom = 0.60;
+        /// <summary>Full buffet, as a fraction of vehicle height. Under the camera beats' 1.2% cap.</summary>
+        public const double BuffetScale = 0.006;
+
+        /// <summary>0 at one g or less (pad, coast), rising toward 1 as the engines push harder.</summary>
+        public static double Push01(double g)
+        {
+            if (double.IsNaN(g) || double.IsInfinity(g) || g <= 1) return 0;
+            return 1 - Math.Exp(-(g - 1) / 1.8);
+        }
+
+        /// <summary>0 below <see cref="BuffetFrom"/> of the limit, 1 at the limit. Squared, so the last stretch builds fastest.</summary>
+        public static double Buffet01(double qShare)
+        {
+            if (double.IsNaN(qShare) || qShare <= BuffetFrom) return 0;
+            double t = Math.Min(1, (qShare - BuffetFrom) / (1 - BuffetFrom));
+            return t * t;
+        }
+
+        /// <summary>Buffet offset at a wall clock, in fractions of full scale (|x|, |y| at most 1). Smooth, so it is a tremble and not a flicker.</summary>
+        public static void Buffet(double clock, double amount, out double x, out double y)
+        {
+            x = amount * (0.6 * Math.Sin(clock * 41.0) + 0.4 * Math.Sin(clock * 67.0 + 1.3));
+            y = amount * (0.6 * Math.Sin(clock * 47.0 + 0.7) + 0.4 * Math.Sin(clock * 73.0 + 2.1));
+        }
+
         /// <summary>1 at rest. Widens a little with Mach and dynamic pressure, tightens while a punch is in.</summary>
         public static double FovScale(double mach, double qNorm, double punch)
         {
