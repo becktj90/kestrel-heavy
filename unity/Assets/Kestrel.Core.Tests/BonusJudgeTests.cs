@@ -118,6 +118,10 @@ namespace Kestrel.Core.Tests
             var g = new[] { new BonusGoal { Id = "peak-g", Label = "Keep peak g under 4", MaxG = 4 } };
             Assert.AreEqual("Bonus missed: Keep peak g under 4 (4.02 g).", BonusJudge.Judge(g, new BonusFacts { PeakG = 4.02 })[0].Line);
             Assert.AreEqual("Bonus hit: Keep peak g under 4 (3.97 g).", BonusJudge.Judge(g, new BonusFacts { PeakG = 3.97 })[0].Line);
+            Assert.AreEqual("Bonus hit: Keep peak g under 4 (3.99 g).", BonusJudge.Judge(g, new BonusFacts { PeakG = 3.999 })[0].Line);
+            var cost = new[] { new BonusGoal { Id = "cost", Label = "Build it for under 42,000 Kc", MaxCostKc = 42000 } };
+            Assert.AreEqual("Bonus hit: Build it for under 42,000 Kc (41,999 Kc).", BonusJudge.Judge(cost, new BonusFacts { CostKc = 41999.6 })[0].Line);
+            Assert.AreEqual("Bonus missed: Build it for under 42,000 Kc (42,000 Kc).", BonusJudge.Judge(cost, new BonusFacts { CostKc = 42000 })[0].Line);
             Assert.IsEmpty(BonusJudge.Judge(g, new BonusFacts()), "an unmeasured goal is not reported");
         }
 
