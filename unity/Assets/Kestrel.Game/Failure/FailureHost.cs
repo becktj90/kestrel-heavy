@@ -46,6 +46,7 @@ namespace Kestrel.Game.Failure
         Mesh lowerMesh, upperMesh;
         Transform upper;
         Transform[] bits = new Transform[8];
+        HullPlates plates;
         Transform marker;
         ParticleSystem burst;
         bool emitted;
@@ -142,6 +143,7 @@ namespace Kestrel.Game.Failure
             if (lowerMesh != null) { Destroy(lowerMesh); lowerMesh = null; }
             if (upperMesh != null) { Destroy(upperMesh); upperMesh = null; }
             HideBits();
+            DropPlates();
             if (marker != null) marker.gameObject.SetActive(false);
             transform.localRotation = baseRotation;
             if (burst != null) burst.Clear(true);
@@ -368,7 +370,8 @@ namespace Kestrel.Game.Failure
             var renderer = GetComponent<MeshRenderer>();
             if (filter == null || filter.sharedMesh == null) return;
             if (intactMesh == null) intactMesh = filter.sharedMesh;
-            FailureCut.Halves(filter.sharedMesh, plan.JointY, out lowerMesh, out upperMesh);
+            if (plan.Mode != FailureFx.BreakMode || !Shatter(filter.sharedMesh, renderer))
+                FailureCut.Halves(filter.sharedMesh, plan.JointY, out lowerMesh, out upperMesh);
             if (lowerMesh.vertexCount > 0) filter.sharedMesh = lowerMesh;
             if (upperMesh.vertexCount == 0) return;
             var go = new GameObject("FailureUpper");
@@ -380,8 +383,33 @@ namespace Kestrel.Game.Failure
             upper = go.transform;
         }
 
+        /// <summary>B10: the wall round the joint breaks into Voronoi plates, so the two halves are cut either side of it.</summary>
+        bool Shatter(Mesh whole, Renderer skin)
+        {
+            float radius = cue.Radius;
+            if (cue.Joints != null && plan.JointIndex >= 0 && plan.JointIndex < cue.Joints.Length && cue.Joints[plan.JointIndex].Radius > 0.05f)
+                radius = cue.Joints[plan.JointIndex].Radius;
+            float half = HullFracture.HalfBand(plan.JointY, radius, cue.AftY, whole.bounds.max.y);
+            var paint = skin != null && skin.sharedMaterial != null && skin.sharedMaterial.HasProperty("_BaseColor") ? skin.sharedMaterial.GetColor("_BaseColor") : Color.white;
+            DropPlates();
+            plates = HullPlates.Build(transform, plan.JointY, radius, half, QualitySettings.GetQualityLevel(), paint);
+            if (plates == null) return false;
+            FailureCut.Halves(whole, plan.JointY - half, out lowerMesh, out var rest);
+            Destroy(rest);
+            FailureCut.Halves(whole, plan.JointY + half, out rest, out upperMesh);
+            Destroy(rest);
+            return true;
+        }
+
+        void DropPlates()
+        {
+            if (plates != null) plates.Destroy();
+            plates = null;
+        }
+
         void PlaceShards()
         {
+            if (plates != null) { HideBits(); plates.Pose(age, reduce); return; }
             if (plan.Gap < 0.4f) { HideBits(); return; }
             const int n = 8;
             EnsureBits(n);
@@ -746,6 +774,7 @@ namespace Kestrel.Game.Failure
         void OnDestroy()
         {
             if (Card != null && Card.parent != null) Card.RemoveFromHierarchy();
+            DropPlates();
             if (lowerMesh != null) Destroy(lowerMesh);
             if (upperMesh != null) Destroy(upperMesh);
             if (particleMat != null) Destroy(particleMat);
