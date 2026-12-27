@@ -86,6 +86,14 @@ namespace Kestrel.Game.Tests
             Expect("separation-collision", "stages", "sepImpulse");
             Expect("leg-collapse", "recovery", "legs.kind");
             Expect("engine-out", "engines", "engineCount");
+            Expect("axial-overload", "structure", "safetyFactor");
+            Expect("base-heat", "engines", "heatShield");
+            Expect("twr-low", "engines", "engineCount");
+            Expect("hot-staging", "stages", "sepMode");
+            Expect("common-bulkhead", "tanks", "commonBulkhead");
+            // A2: the event's cause picks the control, not its broad kind.
+            Assert.That(FixField.For(PlayedBreakup.Short(140, -0.12)).Field, Is.EqualTo("propMass"));
+            Assert.That(FixField.For(PlayedBreakup.Impact(60)).Field, Is.EqualTo("engineCount"));
         }
 
         [Test]

@@ -55,6 +55,8 @@ namespace Kestrel.Core.Flight
         public string DesignId;
         public ulong Seed;
         public FailureEvent Failure;
+        /// <summary>The Simple designer's "can this control still move" (StarterRocket.CanFix); null for a full-designer rocket.</summary>
+        public System.Func<string, bool> StarterCan;
         public AscentMedal TimingMedal;
         /// <summary>Skill stars: what the player did in the flight (AscentDirector.Skill). Null flies the hands-off rules (1 star on a pass).</summary>
         public SkillFlight Skill;
@@ -173,6 +175,8 @@ namespace Kestrel.Core.Flight
         public string UnlockLine = "";
         /// <summary>H3 gap-to-goal sentence shown on the report (ascent or landing).</summary>
         public string GapLine = "";
+        /// <summary>A failure's one change to try first (<see cref="FailureReason.FirstFix"/>). "" on a pass or a miss.</summary>
+        public string FixLine = "";
         /// <summary>New personal-best line when a metric improved on a pass.</summary>
         public string PbLine = "";
         public bool Passed;
@@ -210,6 +214,7 @@ namespace Kestrel.Core.Flight
             switch (kind)
             {
                 case "structural-maxq": return "Structural breakup";
+                case FailureReason.Crushed: return FailureReason.Title(kind);
                 case "engine-out":
                 case "engine-overpressure":
                 case "bad-mixture": return "Engine failure";
@@ -229,6 +234,10 @@ namespace Kestrel.Core.Flight
                 default: return "Flight ended";
             }
         }
+
+        /// <summary>The title of the specific failure: a kind that covers several failures is split by its cause.</summary>
+        public static string TitleOf(FailureEvent ev)
+            => ev == null ? TitleOf((string)null) : FailureReason.Title(FailureReason.Of(ev)) ?? TitleOf(ev.kind);
 
         public static string FamilyOf(string kind)
         {
@@ -342,9 +351,10 @@ namespace Kestrel.Core.Flight
             bool passed = facts.Passed && (ev == null || (recovery && !facts.LandingRequired));
             string kind = ev != null && !string.IsNullOrEmpty(ev.kind) ? ev.kind : (passed ? "pass" : "miss");
             string cause = ev != null ? ev.cause : "";
+            string voice = ev != null ? FailureReason.VoiceKind(FailureReason.Of(ev)) : kind;
             var debrief = new FlightDebrief
             {
-                Kind = kind,
+                Kind = voice,
                 CauseTitle = TitleOf(kind),
                 CauseFamily = FamilyOf(kind),
                 Kid = ev != null && !string.IsNullOrEmpty(ev.kid) ? ev.kid : "",
@@ -356,6 +366,11 @@ namespace Kestrel.Core.Flight
                 MissionId = mission != null ? mission.MissionId : null,
             };
             if (pool.Title(kind) != "Flight ended") debrief.CauseTitle = pool.Title(kind);
+            if (ev != null && !passed)
+            {
+                debrief.CauseTitle = FailureReason.Title(FailureReason.Of(ev)) ?? debrief.CauseTitle;
+                debrief.FixLine = FailureReason.FixLine(ev, facts.StarterCan);
+            }
             if (!string.IsNullOrEmpty(pool.Family(kind))) debrief.CauseFamily = pool.Family(kind);
 
             // F4: an intact miss says why, with the flight's numbers, and what to change. The pool's
@@ -387,7 +402,7 @@ namespace Kestrel.Core.Flight
             if (!test) CollectMedals(facts, debrief);
             debrief.MedalsLine = MedalSentence(debrief.Medals, passed);
 
-            string narrKind = kind;
+            string narrKind = voice;
             // A parked GTO/C3 win picks the "departure" pass lines: the generic ones quote apogee against the goal.
             string narrCause = passed && ev == null && facts.Parked ? "departure" : cause;
             var line = pool.Pick(narrKind, narrCause, facts.DesignTags, debrief.Seed);
@@ -404,8 +419,10 @@ namespace Kestrel.Core.Flight
             }
             else
             {
-                debrief.NarratorKid = debrief.Numbers.Length > 0 ? debrief.Numbers : debrief.Kid;
-                debrief.NarratorEng = debrief.Engineer;
+                // The card already prints Numbers, Kid and Engineer for a failure: no second copy of them.
+                bool said = ev != null && debrief.Kid.Length > 0;
+                debrief.NarratorKid = said ? "" : debrief.Numbers.Length > 0 ? debrief.Numbers : debrief.Kid;
+                debrief.NarratorEng = said ? "" : debrief.Engineer;
             }
 
             long costMinor = facts.CostMinor;
@@ -590,7 +607,18 @@ namespace Kestrel.Core.Flight
                 case "structural-maxq" when ev.cause == "q":
                     KpaPair(ev.value, ev.limit, out var airQ, out var wallQ);
                     return "Air pushed " + airQ + " kPa. The walls held " + wallQ + " kPa.";
+                case "structural-maxq" when ev.cause == FailureReason.LiftoffCause:
+                    return "The engines push " + N0(Math.Min(99, ev.value * 100)) + "% of the rocket's weight.";
+                case "structural-maxq" when ev.cause == FailureReason.ShortCause:
+                    return "Main tanks dry at T+" + N0(ev.t) + " s. Speed budget " + PlayedBreakup.ShortText(ev.value) + " short.";
+                case "structural-maxq" when ev.cause == FailureReason.ImpactCause:
+                    return "Hit the ground at T+" + N0(ev.t) + " s.";
+                case "structural-maxq" when ev.cause == "hot-staging":
+                    return "Stages hit at T+" + N0(ev.t) + " s. The interstage has no vents.";
+                case "structural-maxq" when ev.cause == "common-bulkhead":
+                    return "The wall between the tanks gave way at T+" + N0(ev.t) + " s.";
                 case "structural-maxq":
+                case "axial-overload":
                     return "At T+" + N0(ev.t) + " s. Load margin " + N2(ev.value) + ".";
                 case "engine-overpressure":
                     PairText(ev.value, ev.limit, 0, out var bar, out var rated);

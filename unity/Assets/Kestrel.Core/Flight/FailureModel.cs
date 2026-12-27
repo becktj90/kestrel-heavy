@@ -362,7 +362,7 @@ namespace Kestrel.Core.Flight
             switch (hit.kind)
             {
                 case FailureKind.StructuralMaxQ when hit.cause == 2:
-                    return "The stages slammed together at T+" + ts + " s. Hot staging needs a vented interstage.";
+                    return "The stages slammed together at T+" + ts + " s. The upper engines lit before the stages were clear. Hot staging needs a vented interstage.";
                 case FailureKind.StructuralMaxQ when hit.cause == 3:
                     return "The shared tank wall failed on the pad. The pressure across it is too high. Split the tanks or lower the pressure.";
                 case FailureKind.StructuralMaxQ when hit.cause == 1:
@@ -413,6 +413,18 @@ namespace Kestrel.Core.Flight
                     return "Load margin " + hit.value.ToString("0.000", inv) + " at T+" + t.ToString("0.00", inv) + " s. It is below zero.";
                 case FailureKind.OverG:
                     return "Peak " + hit.value.ToString("0.00", inv) + " g, past the " + hit.limit.ToString("0.00", inv) + " g limit.";
+                case FailureKind.StructuralMaxQ when hit.cause == 2:
+                    return "Hot staging into a closed interstage at T+" + t.ToString("0.00", inv) + " s. The upper engines' exhaust had no vent.";
+                case FailureKind.StructuralMaxQ:
+                    return "Common bulkhead overpressure at T+" + t.ToString("0.00", inv) + " s.";
+                case FailureKind.Tumble when hit.cause == 1:
+                    return "Angle of attack " + hit.value.ToString("0.0", inv) + " deg, past the " + hit.limit.ToString("0", inv) + " deg limit in dense air, at T+" + t.ToString("0.00", inv) + " s.";
+                case FailureKind.PropDepletion:
+                    return "Propellant ran out at T+" + t.ToString("0.00", inv) + " s, below the target.";
+                case FailureKind.CryoMaterial:
+                    return "Cryogenic propellant in a tank material not rated for it, at T+" + t.ToString("0.00", inv) + " s.";
+                case FailureKind.Thermal when hit.cause == 1:
+                    return N0(hit.value) + " engines in one group with no heat shield. The limit without one is " + N0(hit.limit) + ".";
                 case FailureKind.Tumble:
                     return "Stability " + hit.value.ToString("0.000", inv) + " at T+" + t.ToString("0.00", inv) + " s.";
                 case FailureKind.EngineOut:
@@ -422,6 +434,16 @@ namespace Kestrel.Core.Flight
                         + N0(EngineOutMinCount) + " or more engines, redundant avionics, and a thrust-to-weight above " + EngineOutMinTwr.ToString("0.00", inv) + " on the rest.";
                 case FailureKind.AxialOverload:
                     return "Axial load margin " + hit.value.ToString("0.000", inv) + " at T+" + t.ToString("0.00", inv) + " s. The mass above, on its own, is past the wall's allowable.";
+                case FailureKind.SeparationCollision:
+                    return "Separation speed " + hit.value.ToString("0.00", inv) + " m/s, under the " + hit.limit.ToString("0.00", inv) + " m/s needed, at T+" + t.ToString("0.00", inv) + " s.";
+                case FailureKind.LegCollapse:
+                    return "Touchdown sink rate " + hit.value.ToString("0.0", inv) + " m/s, past the legs' " + hit.limit.ToString("0.0", inv) + " m/s rating.";
+                case FailureKind.EngineOverpressure:
+                    return "Chamber pressure " + hit.value.ToString("0.0", inv) + " bar, rated " + hit.limit.ToString("0.0", inv) + " bar, at T+" + t.ToString("0.00", inv) + " s.";
+                case FailureKind.BadMixture:
+                    return "Mixture ratio " + hit.value.ToString("0.0", inv) + "% off nominal, outside the " + hit.limit.ToString("0.0", inv) + "% band, at T+" + t.ToString("0.00", inv) + " s.";
+                case FailureKind.Thermal:
+                    return "Nose skin " + hit.value.ToString("0", inv) + " K, past the material's " + hit.limit.ToString("0", inv) + " K, at T+" + t.ToString("0.00", inv) + " s.";
                 default:
                     return "Reading " + hit.value.ToString("0.000", inv) + ", limit " + hit.limit.ToString("0.000", inv) + ", at T+" + t.ToString("0.00", inv) + " s.";
             }

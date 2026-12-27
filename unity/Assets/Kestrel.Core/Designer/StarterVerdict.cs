@@ -84,13 +84,9 @@ namespace Kestrel.Core.Designer
             {
                 case "structural-maxq":
                     if (f.cause == "q") return MaxQ;
-                    if (f.cause == "margin")
-                    {
-                        string e = f.engineer ?? "";
-                        // PlayedBreakup's played-only stops (Short, Impact, the pad tear) share the "margin" cause.
-                        if (e.StartsWith("dv margin", StringComparison.Ordinal) || e.StartsWith("impact", StringComparison.Ordinal)) return Short;
-                        if (e.StartsWith("liftoff TWR", StringComparison.Ordinal)) return Pad;
-                    }
+                    // PlayedBreakup's played-only stops.
+                    if (f.cause == FailureReason.ShortCause || f.cause == FailureReason.ImpactCause) return Short;
+                    if (f.cause == FailureReason.LiftoffCause) return Pad;
                     return Overload;
                 case "overg": return OverG;
                 case "tumble": return Tumble;
@@ -299,6 +295,15 @@ namespace Kestrel.Core.Designer
         public string Badge(string cause) => Causes.TryGetValue(cause ?? "", out var c) && !string.IsNullOrEmpty(c.Badge) ? c.Badge : FallbackBadge;
 
         public string Engineer(string cause) => Causes.TryGetValue(cause ?? "", out var c) ? c.Engineer ?? "" : "";
+
+        /// <summary>The first fix <paramref name="can"/> allows ("less fuel"), or null when no Simple control helps.</summary>
+        public string FirstFix(string cause, Func<string, bool> can)
+        {
+            if (cause == null || !Causes.TryGetValue(cause, out var c)) return null;
+            foreach (var f in c.Fixes)
+                if ((can == null || can(f)) && Fixes.TryGetValue(f, out var phrase) && !string.IsNullOrEmpty(phrase)) return phrase;
+            return null;
+        }
 
         /// <summary>The kid lead sentence plus "Try ..." with the first two fixes <paramref name="can"/> allows, else Reset.</summary>
         public string Kid(string cause, Func<string, bool> can)
