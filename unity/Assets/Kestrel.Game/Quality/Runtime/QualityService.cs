@@ -80,6 +80,7 @@ namespace Kestrel.Game.Quality
                 urp.msaaSampleCount = p.msaa;
                 urp.supportsHDR = p.hdr;
             }
+            Kestrel.Kit.FilmicLook.BloomTier = p.Bloom;
             Kestrel.Kit.FilmicLook.Set(p.Aces);
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = BatterySaver ? Table.defaults.batterySaverFps : p.targetFps;

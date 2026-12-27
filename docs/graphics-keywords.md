@@ -9,7 +9,7 @@ keyword on and off. A tier that skips a keyword proves nothing about its cost. C
 | # | Keyword | State |
 |---|---|---|
 | 1 | ACES tone mapping | Built for the HDR tiers (High, Ultra), in flight only: the hangar shares the camera and keeps its own colours. Cost: High on a real phone, not measured yet. Medium and Low run no post pass. |
-| 2 | HDR bloom | |
+| 2 | HDR bloom | Built for the HDR tiers, in flight only (`bloom` in `data/quality.json` switches it off per tier). URP's bloom at quarter size. The cutoff sits above the brightest sky, so only the plume core, staging flash, sun and pad lamps glow. Cost: High on a real phone, not measured yet. |
 | 3 | GPU particles | |
 | 4 | Volumetric fog | |
 | 5 | Atmospheric scattering | |

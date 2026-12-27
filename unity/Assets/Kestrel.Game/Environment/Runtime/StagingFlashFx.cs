@@ -137,7 +137,7 @@ namespace Kestrel.Game.Environment
             col.color = new ParticleSystem.MinMaxGradient(g);
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
-            if (mat == null) mat = ExplosionFx.MakeMaterial(false);
+            if (mat == null) { mat = ExplosionFx.MakeMaterial(false); HdrGlow.Register(mat, BloomTuning.StagingGain); }
             if (mat != null) r.sharedMaterial = mat;
             glow.Play();
             if (light == null)
