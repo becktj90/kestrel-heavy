@@ -49,6 +49,27 @@ namespace Kestrel.Capture.Tests
             yield return null;
         }
 
+        /// <summary>The open sky between the HUD's top and bottom blocks. One colour over most of it means the sky was not drawn.</summary>
+        static void SkyIsShaded(string png, string name, List<string> problems)
+        {
+            var tex = new Texture2D(2, 2);
+            tex.LoadImage(System.IO.File.ReadAllBytes(png));
+            var seen = new Dictionary<int, int>();
+            int n = 0, most = 0;
+            for (int y = tex.height * 30 / 100; y < tex.height * 70 / 100; y += 5)
+                for (int x = tex.width * 30 / 100; x < tex.width * 95 / 100; x += 5)
+                {
+                    Color32 c = tex.GetPixel(x, y);
+                    int key = (c.r << 16) | (c.g << 8) | c.b;
+                    seen.TryGetValue(key, out int k);
+                    seen[key] = ++k;
+                    most = Mathf.Max(most, k);
+                    n++;
+                }
+            Object.Destroy(tex);
+            if (most > n * 0.6f) problems.Add(name + ": the sky is one flat colour (" + (100 * most / n) + "% of it)");
+        }
+
         [UnityTest]
         [Timeout(3600000)]
         public IEnumerator AscentAtT17T116T192AtEveryPhoneSize()
@@ -95,6 +116,7 @@ namespace Kestrel.Capture.Tests
                     var png = FlightCapture.Png(d, dir, name, n => distinct = n);
                     while (png.MoveNext()) yield return png.Current;
                     if (distinct <= 8) problems.Add(name + ": capture is flat colour (" + distinct + " colours)");
+                    if (t < 192) SkyIsShaded(System.IO.Path.Combine(dir, name + ".png"), name, problems);   // black space by T+192
                     FlightCapture.HudChecks(app, name, problems);
                 }
                 var back = FlightCapture.Viewport(first, "flight-" + first.Name);
