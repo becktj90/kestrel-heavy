@@ -45,6 +45,10 @@ namespace Kestrel.Core.Feel
         /// <summary>Full buffet, as a fraction of vehicle height. Under the camera beats' 1.2% cap.</summary>
         public const double BuffetScale = 0.006;
 
+        /// <summary>Engine push in g. The sim keeps its last powered thrust after cutoff, so an unlit engine must read 0 here.</summary>
+        public static double FeltG(bool thrusting, double thrustN, double massKg)
+            => thrusting && massKg > 1 ? thrustN / massKg / 9.80665 : 0;
+
         /// <summary>0 at one g or less (pad, coast), rising toward 1 as the engines push harder.</summary>
         public static double Push01(double g)
         {

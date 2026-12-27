@@ -75,7 +75,7 @@ namespace Kestrel.Slice
                 AttitudeDeg = flight.AttitudeDeg,
                 VehicleHeight = vehicleHeight,
                 QLimitPa = qLimPa,
-                FeltG = mass > 1 ? flight.Sim.LastThrust / mass / 9.80665 : 0,
+                FeltG = CameraRig.FeltG(flight.Sim.Thrusting, flight.Sim.LastThrust, mass),
                 Health01 = flight.Lost ? 0 : 1,
                 Fuel01 = flight.Sim.PropellantFraction,
                 Stage = flight.Sim.StageIdx,

@@ -6,6 +6,7 @@ using Kestrel.Core.Designer;
 using Kestrel.Core.Feel;
 using Kestrel.Core.Flight;
 using Kestrel.Core.Hangar;
+using Kestrel.Core.Physics;
 using Kestrel.Core.Vehicle;
 using NUnit.Framework;
 
@@ -98,6 +99,39 @@ namespace Kestrel.Core.Tests
             Assert.AreEqual(0, p.HapticMs, "once");
             for (int i = 0; i < 240; i++) p.Step(s, Dt, false);
             Assert.That(p.FovScale, Is.LessThan(gentle));
+        }
+
+        /// <summary>A real flight to orbit: the sim still holds its last powered thrust after cutoff, and the coast plays on.</summary>
+        [Test]
+        public void LiveCutoff_LetsTheViewSettleThroughTheCoast()
+        {
+            var campaign = StarterFixture.Campaign;
+            var mission = campaign.Mission(6);
+            var hangar = HangarData.LoadFromRepo(Golden.Root);
+            var design = Design.FromJson(HomeAutoBuild.Choose(StarterFixture.Catalog, hangar.templates, mission).Design);
+            AscentSim sim = null;
+            double powered = 0;
+            FlightBatch.Fly(StarterFixture.Catalog, mission, design, campaign.Seeds[0], (d, s) =>
+            {
+                sim = s;
+                if (s.Thrusting) powered = CameraRig.FeltG(s.Thrusting, s.LastThrust, s.Y[4]);
+            });
+            Assert.IsNotNull(sim);
+            Assert.IsTrue(sim.Done);
+            Assert.IsFalse(sim.Thrusting, "engine cut off");
+            Assert.That(sim.LastThrust, Is.GreaterThan(0), "the reading that must not leak into the coast");
+            Assert.That(powered, Is.GreaterThan(1), "pushed hard just before cutoff");
+
+            var p = new FlightPresenter(4);
+            var sample = Climb(0.0, powered);
+            sample.Mach = 0;
+            for (int i = 0; i < 240; i++) p.Step(sample, Dt, false);
+            double pushed = p.FovScale;
+            sample.ThrustFraction = 0;
+            sample.FeltG = CameraRig.FeltG(sim.Thrusting, sim.LastThrust, sim.Y[4]);
+            Assert.AreEqual(0, sample.FeltG, 0, "no push in the coast");
+            for (int i = 0; i < 240; i++) p.Step(sample, Dt, false);
+            Assert.That(p.FovScale, Is.LessThan(pushed - 0.005), "the view settles");
         }
 
         [Test]
