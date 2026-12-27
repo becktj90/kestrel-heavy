@@ -206,8 +206,10 @@ namespace Kestrel.Core.Designer
             o.State = SimpleMeterState.No;
             o.Cause = v.Cause ?? v.Miss ?? "goal";
             o.Verdict = "NO · " + NoWords(o);
-            o.Legend = Reason(o.Cause);
-            o.Problem = o.Legend;
+            o.Legend = o.Problem = Reason(o.Cause);
+            // On a Daily the campaign's winning rocket can fail, so say which weather the test flight met.
+            string wind = r.DailyWindLine;
+            if (wind.Length > 0) o.Legend = "Test-flown in today's wind: " + wind + " at the pad";
             o.StarLine = StarTarget();
             return o;
         }
