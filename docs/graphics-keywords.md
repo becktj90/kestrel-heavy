@@ -10,7 +10,7 @@ keyword on and off. A tier that skips a keyword proves nothing about its cost. C
 |---|---|---|
 | 1 | ACES tone mapping | Built for the HDR tiers (High, Ultra), in flight only: the hangar shares the camera and keeps its own colours. Cost: High on a real phone, not measured yet. Medium and Low run no post pass. |
 | 2 | HDR bloom | Built for the HDR tiers, in flight only (`bloom` in `data/quality.json` switches it off per tier). URP's bloom at quarter size. The cutoff sits above the brightest sky, so only the plume core, staging flash, sun and pad lamps glow. Cost: High on a real phone, not measured yet. |
-| 3 | GPU particles | |
+| 3 | GPU particles | Built. Launch smoke (Medium 160, High 320, Ultra 600) and a staging gas puff (24, 48, 72) move in the vertex shader, one draw call each. The launch smoke replaces the CPU ground cloud one for one; Low keeps that cloud. Plume, breakup sparks and debris keep their existing capped systems. Cost: Medium and High on a real phone, not measured yet. |
 | 4 | Volumetric fog | |
 | 5 | Atmospheric scattering | |
 | 6 | Cinematic chase camera | |
