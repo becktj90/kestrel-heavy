@@ -175,15 +175,14 @@ namespace Kestrel.Core.Tests
         }
     }
 
-    /// <summary>The same live pad loop as <see cref="LivePadKh3Tests"/> for any design: seed 1, auto-assist on (Simple depth),
+    /// <summary>The same live pad loop as <see cref="LivePadKh3Tests"/> for any design: seed 1 unless given, auto-assist on (Simple depth),
     /// FlightDriver's 1/60 s frames at LiveDt with played checks. <paramref name="wind"/> false flies calm air on the
-    /// reference pad (the batch's conditions); true flies the seed-1 briefing wind and pad.</summary>
+    /// reference pad (the batch's conditions); true flies the seed's briefing wind and pad.</summary>
     internal static class LivePadLoop
     {
-        public static SimResult Fly(Catalog catalog, CampaignMission mission, Design design, bool wind)
+        public static SimResult Fly(Catalog catalog, CampaignMission mission, Design design, bool wind, ulong seed = 1)
         {
             ulong hash = FlightBatch.DesignHash(design);
-            const ulong seed = 1;
             var card = MissionBriefing.Load(Golden.Root, mission.Index, hash, seed);
             var weather = wind ? card?.Wind : null;
             double target = Stack.RequiredDeltaV(catalog, design.payloadOrbit).targetAlt;
