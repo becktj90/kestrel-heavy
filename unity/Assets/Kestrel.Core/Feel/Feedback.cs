@@ -1,6 +1,7 @@
 // What a flight event should feel like, and how the airframe should read on the HUD.
-// Numbers stay honest: a hot meter is live dynamic pressure against the design's own max-Q,
-// not a fake danger bar.
+// Numbers stay honest: a hot meter is live dynamic pressure against the airframe's structural limit (the
+// load that breaks it), not a fake danger bar. Until A3 it read the predicted peak, so every healthy flight
+// turned the same scorched colour at max-Q whether it was at 22% or 98% of what the walls hold.
 using System;
 
 namespace Kestrel.Core.Feel
@@ -65,13 +66,17 @@ namespace Kestrel.Core.Feel
             }
         }
 
-        /// <summary>1 is a healthy stack. Dynamic pressure only starts to spend it once q passes 72% of the limit.</summary>
+        /// <summary>Share of the limit, past 72%, that would spend the whole airframe: warm from 78%, scorched from 88%, critical at 100%.</summary>
+        public const double QSpend = 0.42;
+
+        /// <summary>1 is a healthy stack. Dynamic pressure only starts to spend it once q passes 72% of the
+        /// structural limit; at the limit itself the band is critical.</summary>
         public static double Integrity(double qPa, double qLimPa, double health01)
         {
             double q = 1;
             if (qLimPa > 1 && !double.IsNaN(qPa))
             {
-                q = 1 - Math.Max(0, qPa / qLimPa - 0.72) / 0.7;
+                q = 1 - Math.Max(0, qPa / qLimPa - 0.72) / QSpend;
                 if (q < 0) q = 0;
                 if (q > 1) q = 1;
             }
@@ -91,7 +96,7 @@ namespace Kestrel.Core.Feel
 
     public static class HudRisk
     {
-        /// <summary>Hot when live q is 85% of the design max-Q, the same mark the webcast heat warning uses.</summary>
+        /// <summary>Hot when live q is 85% of the structural limit, the same mark the webcast heat warning uses.</summary>
         public const double Hot = 0.85;
 
         public static RiskReadout Evaluate(double health01, double throttle01, double fuel01, double qPa, double qLimPa)
