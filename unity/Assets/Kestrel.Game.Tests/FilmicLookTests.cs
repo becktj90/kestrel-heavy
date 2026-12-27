@@ -24,6 +24,7 @@ namespace Kestrel.Game.Tests
             foreach (var p in table.presets) Assert.AreEqual(p.hdr && p.bloom, p.Bloom, p.id);
             Assert.IsFalse(table.presets[table.IndexOf("medium")].Bloom);
             Assert.IsTrue(table.presets[table.IndexOf("high")].Bloom);
+            foreach (var p in table.presets) Assert.AreEqual(p.hdr, p.fog, "fog " + p.id);
         }
 
         [Test]

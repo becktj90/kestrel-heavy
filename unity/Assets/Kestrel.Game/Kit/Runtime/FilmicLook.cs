@@ -36,6 +36,9 @@ namespace Kestrel.Kit
         /// <summary>True while hot things are drawn above white and glow.</summary>
         public static bool BloomOn => On && _bloomTier;
 
+        /// <summary>The quality tier asks for ground haze ("fog" in data/quality.json). GroundFog draws it.</summary>
+        public static bool FogTier { get; set; }
+
         public static void Set(bool tier)
         {
             _tier = tier;
