@@ -97,11 +97,43 @@ namespace Kestrel.Core.Tests
         [Test]
         public void AChanceFailure_IsNotBlamedOnTheDesign()
         {
-            Assert.That(Card(Hit(FailureKind.EngineOut, 0, 1, 5, 12)).FixLine, Does.Contain("bad luck"));
+            Assert.That(Card(Hit(FailureKind.EngineOut, 0, 1, 5, 12)).FixLine, Does.StartWith("Bad luck").And.Contain("Change the fuel"));
             var bump = Hit(FailureKind.SeparationCollision, 0, 1.2, 2.5, 122);
             Assert.That(Card(bump).FixLine, Does.Contain("separation push"));
             bump.jittered = true;
-            Assert.That(Card(bump).FixLine, Does.Contain("bad luck"));
+            Assert.That(Card(bump).FixLine, Does.StartWith("Bad luck").And.Contain("Change the fuel"));
+        }
+
+        /// <summary>Why the chance line says to change something: the pad's roll comes from the design and the seed, so the
+        /// same rocket loses the same engine at the same second, and a small fuel change draws again.</summary>
+        [Test]
+        public void AChanceFault_RepeatsOnTheSameRocket_AndClearsWithASmallFuelChange()
+        {
+            var cat = Golden.Catalog;
+            var mission = Campaign.Load(Golden.Root).Mission(10);
+            var home = HomeAutoBuild.Choose(cat, HangarData.LoadFromRepo(Golden.Root).templates, mission).Design;
+            Design Trim(int step)
+            {
+                var json = JsonMut.CloneObject(home);
+                var s0 = (JsonObject)json.Arr("stages")[0];
+                JsonMut.Set(s0, "propMass", s0.Num("propMass") * (1 - 0.002 * step));
+                return Design.FromJson(json);
+            }
+            bool Quits(SimResult r) => r.failure != null && r.failure.kind == "engine-out";
+            int hit = -1;
+            SimResult first = null;
+            for (int i = 0; i < 60 && hit < 0; i++)
+            {
+                first = LivePadLoop.Fly(cat, mission, Trim(i), true);
+                if (Quits(first)) hit = i;
+            }
+            Assert.That(hit, Is.GreaterThanOrEqualTo(0), "a trim that loses an engine");
+            var again = LivePadLoop.Fly(cat, mission, Trim(hit), true);
+            Assert.IsTrue(Quits(again));
+            Assert.AreEqual(first.failure.t, again.failure.t, 0, "same rocket, same fault, same second");
+            bool cleared = false;
+            for (int i = 1; i <= 4 && !cleared; i++) cleared = !Quits(LivePadLoop.Fly(cat, mission, Trim(hit + i), true));
+            Assert.IsTrue(cleared, "a small fuel change draws again");
         }
 
         [Test]

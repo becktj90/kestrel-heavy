@@ -90,7 +90,8 @@ namespace Kestrel.Core.Flight
         public static string FixLine(FailureEvent ev, Func<string, bool> starterCan)
         {
             if (ev == null) return "";
-            if (ByChance(ev)) return "This was bad luck. Fly it again first.";
+            // The pad rolls chance faults from the design and the mission seed, so an unchanged retry repeats the fault.
+            if (ByChance(ev)) return "Bad luck, but the same rocket meets it again. Change the fuel a little first.";
             string first = FirstFix(ev);
             if (first.Length == 0) return "";
             if (starterCan != null)
