@@ -25,6 +25,8 @@ Shader "Kestrel/Sky"
         _GalN ("galactic north", Vector) = (0.2, 0.4, 0.9, 0)
         _StarTex ("star tex size", Vector) = (512, 256, 0, 0)
         _Filmic ("undo tone curve, exposure, gain, sun boost for bloom", Vector) = (0, 1, 1, 0)
+        _Scatter ("scattering share, air column, haze, horizon dip", Vector) = (0, 1, 0.03, 0)
+        _ScatterSun ("sun path, air left", Vector) = (1, 1, 0, 0)
         _Stars ("Stars", 2D) = "black" {}
     }
 
@@ -61,6 +63,8 @@ Shader "Kestrel/Sky"
                 float4 _GalN;
                 float4 _StarTex;
                 float4 _Filmic;
+                float4 _Scatter;
+                float4 _ScatterSun;
             CBUFFER_END
 
             TEXTURE2D(_Stars);
@@ -134,6 +138,33 @@ Shader "Kestrel/Sky"
                 return noise(p) * 0.65 + noise(p * 2.15 + 17.2) * 0.35;
             }
 
+            // Light scattered toward the eye along dir. Same maths and numbers as SkyScatter.Sky (Kestrel.Core), which has the notes.
+            float AirPath(float mu) { float m = max(mu, 0.0); return 1.0 / (m + 0.028 * exp(-11.0 * m)); }
+
+            float3 Scattered(float mu, float cosSun)
+            {
+                const float3 AIR = float3(0.055, 0.13, 0.34);
+                const float3 BEAM = float3(0.05, 0.19, 0.36);
+                const float GAIN = 3.2;
+                const float HAZE_G = 0.76;
+                const float HAZE_W = 0.35;
+                const float BEND = 398.0;
+                float column = _Scatter.y, haze = _Scatter.z, air, lit;
+                if (mu >= 0.0) { air = column * AirPath(mu); lit = column * (0.5 - 0.42 * sqrt(mu)); }
+                else
+                {
+                    float low = min(1.0, column * exp(min(30.0, BEND * mu * mu)));
+                    air = max(0.0, 2.0 * low * AirPath(0.0) - column * AirPath(-mu));
+                    lit = low * 0.5;
+                }
+                float byAir = 0.75 * (1.0 + cosSun * cosSun);
+                float byHaze = HAZE_W * (1.0 - HAZE_G * HAZE_G) / pow(max(1.0 + HAZE_G * HAZE_G - 2.0 * HAZE_G * cosSun, 1e-3), 1.5);
+                float3 total = AIR + haze;
+                float3 light = exp(-BEAM * (lit * _ScatterSun.x)) * (AIR * byAir + haze * byHaze) / total * (1.0 - exp(-total * air)) * GAIN;
+                float3 c = (1.0 - exp(-light)) * _ScatterSun.y;
+                return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(max(c, 1e-6), 1.0 / 2.4) - 0.055;
+            }
+
             // Soft deck. tRay is the distance to the layer along the view; negative means it is behind the camera.
             float3 Deck(float3 dir, float3 col, float height, float cover, float seed)
             {
@@ -156,7 +187,7 @@ Shader "Kestrel/Sky"
                 float edge = smoothstep(1.0 - cover, 1.0 - cover + 0.28, n);
                 float fade = exp(-t * 0.000028);
                 float shade = lerp(0.72, 1.0, saturate(dot(normalize(float3(dir.x, 0.35, dir.z)), _SunDir.xyz)));
-                float3 cc = body * shade;
+                float3 cc = body * shade * lerp(float3(1, 1, 1), _SunColor.rgb, 0.6 * _Scatter.x);   // clouds take the sun's colour
                 return col + cc * edge * fade * cover * (1.0 - inside);
             }
 
@@ -231,7 +262,8 @@ Shader "Kestrel/Sky"
                 float3 col = lerp(_Zenith.rgb, _Horizon.rgb, k);
                 float limb = exp(-u * 10.0);
                 col = lerp(col, _Limb.rgb, limb * _Params.x * 0.45);
-                float below = saturate(-mu);
+                if (_Scatter.x > 0.001) col = lerp(col, Scattered(mu, dot(dir, sunDir)), _Scatter.x);
+                float below = saturate(-mu - _Scatter.w);   // the ground starts at the real horizon, below level when high up
                 col = lerp(col, _Ground.rgb, smoothstep(0.0, 0.22, below));
 
                 col = Deck(dir, col, _CloudH.x, _CloudA.x, 0.0);

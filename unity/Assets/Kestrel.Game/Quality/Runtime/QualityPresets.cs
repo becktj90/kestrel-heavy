@@ -9,7 +9,7 @@ namespace Kestrel.Game.Quality
         public string id, label, plume, padLayers, release;
         public float renderScaleDprCap = 2f;
         public int msaa = 1, particleBudget = 400, targetFps = 60, fallbackFps = 30;
-        public bool hdr, bloom, fog, shimmer, shadows, selectable = true;
+        public bool hdr, bloom, fog, scatter, shimmer, shadows, selectable = true;
         /// <summary>"aces" or "none". Only tiers that already render in HDR use it, so Low and Medium pay for no post pass.</summary>
         public string tonemap = "none";
         public bool Aces => hdr && tonemap == "aces";

@@ -82,6 +82,7 @@ namespace Kestrel.Game.Quality
             }
             Kestrel.Kit.FilmicLook.BloomTier = p.Bloom;
             Kestrel.Kit.FilmicLook.FogTier = p.fog;
+            Kestrel.Kit.FilmicLook.ScatterTier = p.scatter;
             Kestrel.Kit.FilmicLook.Set(p.Aces);
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = BatterySaver ? Table.defaults.batterySaverFps : p.targetFps;

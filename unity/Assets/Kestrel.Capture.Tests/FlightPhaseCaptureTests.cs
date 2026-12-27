@@ -5,6 +5,7 @@
 // The sim steps with the fixed capture frame (0.1 s, FlightDriver's own per-frame cap), so T+192 is about 2000 frames,
 // flown once at the SE size; each phase holds the sim clock (FlightDriver.Hold, not the pause sheet) while all three sizes are shot.
 // Output: $KH_CAP_OUT/flight-phase or <project>/CaptureOut/flight-phase/flight-<device>-t<sec>.png (flight-phase-captures).
+using Kestrel.Game.Environment;
 using System.Collections;
 using System.Collections.Generic;
 using Kestrel.Slice;
@@ -25,6 +26,7 @@ namespace Kestrel.Capture.Tests
         {
             ("bloom", on => Kestrel.Kit.FilmicLook.BloomTier = on),
             ("fog", on => Kestrel.Kit.FilmicLook.FogTier = on),
+            ("scatter", on => Kestrel.Kit.FilmicLook.ScatterTier = on),
         };
         const int StallFrames = 600;   // 60 s of capture time with no sim progress: something holds the flight
         const int OrbitalCleared = 2;  // Home LAUNCH as if KH-1 and KH-2 were cleared: the KH-3 Tiny Orbit starter
@@ -152,6 +154,22 @@ namespace Kestrel.Capture.Tests
                         var before = FlightCapture.Png(d, dir, name + "-no-" + off.Name, _ => { });
                         while (before.MoveNext()) yield return before.Current;
                         off.Set(true);
+                    }
+                    if (t == 17)
+                    {
+                        // The same frame at sunset, with and without scattered light.
+                        TimeOfDayRig.Force(Kestrel.Core.Flight.LaunchTimeOfDay.Sunset);
+                        foreach (bool on in new[] { true, false })
+                        {
+                            Kestrel.Kit.FilmicLook.ScatterTier = on;
+                            for (int i = 0; i < 3; i++) yield return null;
+                            var sunset = FlightCapture.Png(d, dir, name + (on ? "-sunset" : "-sunset-no-scatter"), _ => { });
+                            while (sunset.MoveNext()) yield return sunset.Current;
+                        }
+                        Kestrel.Kit.FilmicLook.ScatterTier = true;
+                        TimeOfDayRig.ClearForce();
+                        if (TimeOfDayRig.Current == null) TimeOfDayRig.Set(Kestrel.Core.Flight.LaunchTimeOfDay.Day);   // later shots stay in daylight
+                        for (int i = 0; i < 3; i++) yield return null;
                     }
                 }
                 var back = FlightCapture.Viewport(first, "flight-" + first.Name);
