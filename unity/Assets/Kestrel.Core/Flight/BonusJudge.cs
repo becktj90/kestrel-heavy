@@ -85,7 +85,8 @@ namespace Kestrel.Core.Flight
             bool hit = value < limit;
             // A near miss must not print the limit itself: "under 4 (4.0 g)" would read as a wrong verdict.
             string text = Text(value, format);
-            if (format == "0.0" && text == Text(limit, format)) text = Text(value, "0.00");
+            if (value != limit && text == Text(limit, format))
+                text = format == "0.0" ? Text(hit ? Math.Floor(value * 100) / 100 : value, "0.00") : Text(hit ? Math.Ceiling(value) - 1 : Math.Ceiling(value), format);
             flown = text + unit;
             return hit;
         }
