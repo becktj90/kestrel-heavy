@@ -64,6 +64,7 @@ namespace Kestrel.Slice
         Piece[] bySerialStage;
         Half leftHalf, rightHalf;
         ParticleSystem puff, flashPs;
+        GpuSmoke gas;
         PlumeController plume;
         float fairingLen = 12f, fairingRadius = 2f;
         bool fairingRaised;
@@ -263,6 +264,9 @@ namespace Kestrel.Slice
             var puffMat = plume != null && plume.Body != null ? plume.Body.GetComponent<ParticleSystemRenderer>()?.sharedMaterial : null;
             puff = MakeBurst("SepPuff", puffMat, 0.5f, 1.5f);
             flashPs = MakeBurst("IgnitionFlash", puffMat, 0.28f, 2.2f);
+            // Cold gas and smoke from the joint, thrown out past the hull so the split reads at phone size.
+            gas = GpuSmoke.Create(root, "SepGas", GpuSmokePlan.Cap(GpuSmokePlan.StagingCaps, QualitySettings.GetQualityLevel()), GpuSmokePlan.StagingLife, () => Time.time);
+            if (gas != null) gas.AimBurst(coreDiameter * 2.6f, coreDiameter * 0.35f, coreDiameter * 1.5f);
         }
 
         public void Arm(FlightDriver driver, bool reduceMotion)
@@ -534,6 +538,7 @@ namespace Kestrel.Slice
                     p.Shown = true;
                     p.Pivot.gameObject.SetActive(true);
                     Burst(puff, new Vector3(p.Rest.x, p.SepY, p.Rest.z), new Color(1f, 0.55f, 0.16f, 0.9f), 14, 9f, -2.5f);
+                    if (gas != null) gas.Pop(new Vector3(p.Rest.x, p.SepY, p.Rest.z));
                     RaiseStageSeparation(p);
                 }
                 if (DebrisDrives(p.Debris)) continue;   // DebrisFx poses this pivot from the separation impulse
@@ -988,6 +993,7 @@ namespace Kestrel.Slice
             leftHalf = null;
             rightHalf = null;
             puff = null;
+            gas = null;
             flashPs = null;
         }
 

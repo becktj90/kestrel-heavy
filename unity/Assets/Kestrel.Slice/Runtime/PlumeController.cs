@@ -77,6 +77,9 @@ namespace Kestrel.Slice
             failureHeat = 0f;
         }
         ParticleSystem core, body, diamonds, cloud;
+        Kestrel.Kit.GpuSmoke smoke;   // Medium and up: draws the launch smoke instead of the CPU cloud
+        /// <summary>The GPU launch smoke, or null where the CPU cloud still draws it (Low).</summary>
+        public Kestrel.Kit.GpuSmoke LaunchSmoke => smoke;
         Mesh mouthMesh;
         float heightAboveDeck, towerHeight = 80f, vehicleHeight = 70f, vehicleRadius = 4f, deckRadius = 15f;
         float bodyFadeIn = -1f, coreFadeIn = -1f; int builtLevel = -1; float ignitionTime = -1f; Material mat, coreMat, cloudMat;
@@ -194,6 +197,23 @@ namespace Kestrel.Slice
             Cap(cloud, Budget.Cloud);
             var em = cloud.emission; em.enabled = false;
             cloud.Play();
+            DropSmoke();
+            smoke = Kestrel.Kit.GpuSmoke.Create(padRoot, "LaunchSmoke", Kestrel.Kit.GpuSmokePlan.Cap(Kestrel.Kit.GpuSmokePlan.LaunchCaps, builtLevel), Kestrel.Kit.GpuSmokePlan.LaunchLife, () => Clock());
+            AimSmoke(null, null, null);
+        }
+
+        void AimSmoke(Vector3[] centers, Vector3[] outward, float[] width)
+        {
+            if (smoke == null) return;
+            var L = PlumeShape.ComputeLayout(1f, 1f, ExitDiameter, vehicleRadius, vehicleHeight, deckRadius);
+            smoke.AimAlongGround(centers, outward, width, L.CloudSpawnRadius, L.CloudRadius * 1.5f, L.CloudSizeMax * 0.4f, L.CloudSizeMax * 1.6f);
+        }
+
+        void DropSmoke()
+        {
+            if (smoke == null) return;
+            var old = smoke.gameObject; smoke = null;
+            if (Application.isPlaying) Destroy(old); else DestroyImmediate(old);
         }
 
         /// <summary>Re-aim the ground cloud so it leaves the trench mouths. Emitter placement and shape only:
@@ -207,6 +227,7 @@ namespace Kestrel.Slice
             cloud.transform.localRotation = Quaternion.identity;
             cloud.transform.localPosition = new Vector3(0f, y, 0f);
             var mesh = MouthQuadMesh(centers, outward, width, height);
+            AimSmoke(centers, outward, width);
             var sh = cloud.shape;
             sh.shapeType = ParticleSystemShapeType.Mesh;
             sh.meshShapeType = ParticleSystemMeshShapeType.Triangle;
@@ -274,6 +295,7 @@ namespace Kestrel.Slice
         {
             if (cloud != null) { var sh = cloud.shape; sh.mesh = null; Destroy(cloud.gameObject); }
             DropMouthMesh();
+            DropSmoke();
         }
 
         /// <summary>Nozzle height above the deck top (m); drives the ground cloud fall-off.</summary>
@@ -428,7 +450,7 @@ namespace Kestrel.Slice
                     ignitionTime = Clock();
                     Kestrel.Game.Quality.QualityHold.AtIgnition();   // hold the quality tier through liftoff
                     // Ignition burst so the ground cloud is already dense at T+0.4 (it only ramped in before).
-                    if (cloud != null && heightAboveDeck < towerHeight) cloud.Emit(Mathf.RoundToInt(cloud.main.maxParticles * PlumeShape.CloudIgnitionBurst));
+                    if (cloud != null && smoke == null && heightAboveDeck < towerHeight) cloud.Emit(Mathf.RoundToInt(cloud.main.maxParticles * PlumeShape.CloudIgnitionBurst));
                 }
             }
             else if (!forced) ignitionTime = -1f;
@@ -487,7 +509,10 @@ namespace Kestrel.Slice
             Rate(diamonds, s.Diamonds > 0 ? tf : 0f);
 
             float since = ignitionTime < 0f ? 0f : Clock() - ignitionTime;
-            if (cloud != null) Rate(cloud, PlumeShape.GroundCloud(tf, heightAboveDeck, towerHeight, since));
+            float ground = PlumeShape.GroundCloud(tf, heightAboveDeck, towerHeight, since);
+            if (cloud != null) Rate(cloud, smoke == null ? ground : 0f);
+            // The flame lights the smoke from inside while the nozzles are still near the deck.
+            if (smoke != null) smoke.Run(ground > 0.05f, 0.55f * Mathf.Clamp01(tf) * Mathf.Clamp01(1f - heightAboveDeck / Mathf.Max(1f, 2f * towerHeight)));
             // #403: SetStagingTint writes body startColor (the red afterglow) and nothing ever cleared it.
             // ApplyPlume only calls it while heat/flash > 0, so the red latched into the whole S2 burn: the
             // startColor multiplies the body gradient, flattening yellow -> orange -> red to solid red-orange
