@@ -2227,6 +2227,7 @@ namespace Kestrel.Slice
                 Kestrel.Kit.FilmicLook.InFlight = flightView;
                 if (sky != null) sky.Refresh();
             }
+            if (ground != null) GroundFog.GroundY = ground.position.y;
             if (sky != null && flight != null)
             {
                 // The sky is graded for where the camera is: the booster's altitude while it is followed down, else the ascent's.

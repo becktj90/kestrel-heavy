@@ -86,6 +86,9 @@ namespace Kestrel.Game.Environment
         static SkyRig _active;
 
         public SkyGrade Grade { get; private set; }
+        public double AltitudeM => _altitudeM;
+        /// <summary>The horizon colour as it must be drawn, so it reaches the screen right with the tone curve on or off.</summary>
+        public Color HorizonDrawn => Shown(Display(Grade.Horizon));
 
         public static SkyRig Attach(Camera cam, Light sun = null)
         {
@@ -93,6 +96,7 @@ namespace Kestrel.Game.Environment
             var rig = cam.GetComponent<SkyRig>();
             if (rig == null) rig = cam.gameObject.AddComponent<SkyRig>();
             rig.View = cam;
+            if (cam.GetComponent<GroundFog>() == null) cam.gameObject.AddComponent<GroundFog>();
             rig.SunLight = sun;
             rig.PickTier();
             rig.LoadWeather();

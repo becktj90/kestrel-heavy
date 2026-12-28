@@ -2541,20 +2541,23 @@ namespace Kestrel.Slice
                     float fontPx = tags[i].FontPt * upp;
                     label.style.fontSize = fontPx;
                     label.style.unityFontStyleAndWeight = mark.Upcoming ? FontStyle.Bold : FontStyle.Normal;
-                    label.style.left = tags[i].Box.X * upp;
+                    label.style.left = (tags[i].Box.X - 3f) * upp;
                     label.style.top = tags[i].Box.Y * upp;
-                    label.style.width = tags[i].Box.W * upp;
+                    // Three points of padding each side of the tag's own box, so the text stays where the tag put it and the chip ends
+                    // inside the rail (Tags leaves 4 pt there). The width is set, not a maximum:
+                    // a box that shrinks to its text broke single words over two lines (CI t003: "Liftoff" at the SE).
+                    label.style.paddingLeft = label.style.paddingRight = 3f * upp;
+                    label.style.width = (tags[i].Box.W + 6f) * upp;
+                    label.style.backgroundColor = new Color(RailInk.ChipR, RailInk.ChipG, RailInk.ChipB, RailInk.ChipAlpha);
+                    label.style.borderTopLeftRadius = label.style.borderTopRightRadius = label.style.borderBottomLeftRadius = label.style.borderBottomRightRadius = 4f * upp;
                     // TrajectoryWatch.Tags budgets font + 3 pt a line, but the HUD face draws a taller line (CI t017: an 11 pt
                     // "Liftoff" measured 34.6 px in a 28.3 px box at the SE). The box takes the drawn line's height; tags
                     // are spaced well apart, and the checks compare the drawn text, not the box. A pure function of the
                     // tag: this runs every frame and inside the rail's GeometryChanged, so it never measures text or reads
                     // resolved style (no layout feedback from the labels).
                     label.style.height = TagHeight(tags[i].Box.H * upp, fontPx, tags[i].Lines.Length);
-                    label.style.color = mark.Passed
-                        ? new Color(0.45f, 0.86f, 0.62f)
-                        : mark.Upcoming
-                            ? new Color(1f, 0.82f, 0.35f)
-                            : new Color(0.78f, 0.84f, 0.9f, 0.82f);
+                    var ink = mark.Passed ? RailInk.Passed : mark.Upcoming ? RailInk.Upcoming : RailInk.Later;
+                    label.style.color = new Color(ink[0], ink[1], ink[2]);
                 }
             }
 

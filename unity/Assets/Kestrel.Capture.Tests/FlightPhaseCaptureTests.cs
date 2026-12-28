@@ -20,6 +20,12 @@ namespace Kestrel.Capture.Tests
     public class FlightPhaseCaptureTests
     {
         static readonly int[] Phases = { 3, 17, 116, 192 };
+        // Keywords that can be switched off on a held frame. The captures run on High, where they are all on.
+        static readonly (string Name, System.Action<bool> Set)[] Before =
+        {
+            ("bloom", on => Kestrel.Kit.FilmicLook.BloomTier = on),
+            ("fog", on => Kestrel.Kit.FilmicLook.FogTier = on),
+        };
         const int StallFrames = 600;   // 60 s of capture time with no sim progress: something holds the flight
         const int OrbitalCleared = 2;  // Home LAUNCH as if KH-1 and KH-2 were cleared: the KH-3 Tiny Orbit starter
 
@@ -138,13 +144,15 @@ namespace Kestrel.Capture.Tests
                     if (t >= 17 && t < 192) SkyIsShaded(System.IO.Path.Combine(dir, name + ".png"), name, problems);   // the tower fills T+3, black space by T+192
                     FlightCapture.HudChecks(app, name, problems);
                     if (d.Name != "iphone-390x844") continue;
-                    // The same held frame with one keyword off: the before picture for docs/graphics-keywords.md.
-                    bool bloom = Kestrel.Kit.FilmicLook.BloomTier;
-                    Kestrel.Kit.FilmicLook.BloomTier = false;
-                    for (int i = 0; i < 3; i++) yield return null;
-                    var before = FlightCapture.Png(d, dir, name + "-no-bloom", _ => { });
-                    while (before.MoveNext()) yield return before.Current;
-                    Kestrel.Kit.FilmicLook.BloomTier = bloom;
+                    // The same held frame with one keyword off: the before pictures for docs/graphics-keywords.md.
+                    foreach (var off in Before)
+                    {
+                        off.Set(false);
+                        for (int i = 0; i < 3; i++) yield return null;
+                        var before = FlightCapture.Png(d, dir, name + "-no-" + off.Name, _ => { });
+                        while (before.MoveNext()) yield return before.Current;
+                        off.Set(true);
+                    }
                 }
                 var back = FlightCapture.Viewport(first, "flight-" + first.Name);
                 while (back.MoveNext()) yield return back.Current;

@@ -11,7 +11,7 @@ namespace Kestrel.Game.Tests
         [Test]
         public void TheSmokeAndSkyShadersCompile()
         {
-            foreach (var path in new[] { GpuSmoke.ShaderResource, "Shaders/KH_Sky" })
+            foreach (var path in new[] { GpuSmoke.ShaderResource, "Shaders/KH_Sky", "Shaders/KH_GroundFog" })
             {
                 var sh = Resources.Load<Shader>(path);
                 Assert.IsNotNull(sh, path);

@@ -158,7 +158,7 @@ namespace Kestrel.Kit
         }
 
         /// <summary>Tiling cloud noise: slope in red and green, height in blue. Made once, 128 x 128.</summary>
-        static Texture2D Noise()
+        public static Texture2D Noise()
         {
             if (_noise != null) return _noise;
             const int n = 128;
