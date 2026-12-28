@@ -8,7 +8,6 @@ using System.IO;
 using Kestrel.Kit;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace Kestrel.Slice
 {
@@ -37,11 +36,15 @@ namespace Kestrel.Slice
 
         static void Greebles(bool on) { Kestrel.Vehicle.GreebleCluster.Enabled = on; Kestrel.Pad.PadDetailRenderer.Greebles = on; }
 
+        // By name: this assembly does not reference URP.
+        static System.Reflection.PropertyInfo ScaleProperty() =>
+            QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline.GetType().GetProperty("renderScale") : null;
+        static float RenderScale() => ScaleProperty()?.GetValue(QualitySettings.renderPipeline) is float f ? f : 0f;
+
         void Scale(bool full)
         {
-            if (!(QualitySettings.renderPipeline is UniversalRenderPipelineAsset urp)) return;
-            if (_scale < 0f) _scale = urp.renderScale;
-            urp.renderScale = full ? _scale : _scale * 0.8f;
+            if (_scale < 0f) _scale = RenderScale();
+            if (_scale > 0f) ScaleProperty()?.SetValue(QualitySettings.renderPipeline, full ? _scale : _scale * 0.8f);
         }
 
         static void All(bool on)
@@ -106,7 +109,7 @@ namespace Kestrel.Slice
                 }
                 yield return null;
             }
-            float scale = QualitySettings.renderPipeline is UniversalRenderPipelineAsset urp ? urp.renderScale : 0f;
+            float scale = RenderScale();
             File.AppendAllText(_path, string.Format(CultureInfo.InvariantCulture, "{0:0.0},{1:0.0},{2},{3:0.00},{4:0.00},{5:0.00},{6},{7},{8},{9:0.00}\n",
                 driver.SimTime, driver.Sim != null ? driver.Sim.Altitude / 1000 : -1, name, At(gpu, .5), At(gpu, .9), At(cpu, .5), gpu.Count, zero, QualitySettings.GetQualityLevel(), scale));
         }
