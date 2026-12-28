@@ -27,6 +27,7 @@ namespace Kestrel.Capture.Tests
             ("bloom", on => Kestrel.Kit.FilmicLook.BloomTier = on),
             ("fog", on => Kestrel.Kit.FilmicLook.FogTier = on),
             ("scatter", on => Kestrel.Kit.FilmicLook.ScatterTier = on),
+            ("greebles", on => { Kestrel.Vehicle.GreebleCluster.Enabled = on; Kestrel.Pad.PadDetailRenderer.Greebles = on; }),
             ("swing", on => Kestrel.Kit.CameraSwing.Enabled = on),   // last: switching it off ends the swing
         };
         const int StallFrames = 600;   // 60 s of capture time with no sim progress: something holds the flight
