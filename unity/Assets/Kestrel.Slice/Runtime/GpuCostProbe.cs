@@ -111,7 +111,7 @@ namespace Kestrel.Slice
             }
             float scale = RenderScale();
             File.AppendAllText(_path, string.Format(CultureInfo.InvariantCulture, "{0:0.0},{1:0.0},{2},{3:0.00},{4:0.00},{5:0.00},{6},{7},{8},{9:0.00}\n",
-                driver.SimTime, driver.Sim != null ? driver.Sim.Altitude / 1000 : -1, name, At(gpu, .5), At(gpu, .9), At(cpu, .5), gpu.Count, zero, QualitySettings.GetQualityLevel(), scale));
+                driver.SimTime, driver.Altitude / 1000, name, At(gpu, .5), At(gpu, .9), At(cpu, .5), gpu.Count, zero, QualitySettings.GetQualityLevel(), scale));
         }
 
         static double At(List<double> v, double q)
