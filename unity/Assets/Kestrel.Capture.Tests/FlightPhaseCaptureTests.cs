@@ -77,6 +77,37 @@ namespace Kestrel.Capture.Tests
         }
 #endif
 
+        /// <summary>A dropped stage that has had time to pick up speed.</summary>
+        static bool SpentStageFlying()
+        {
+            var fx = DebrisFx.Instance;
+            if (fx == null || fx.World == null) return false;
+            for (int i = 0; i < Kestrel.Kit.DebrisBudgets.RigidSlots; i++)
+            {
+                var b = fx.World.Bodies[i];
+                if (b.Alive && b.Kind == Kestrel.Kit.DebrisKind.Stage && b.Age > 1f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>B8's pair: the same frozen moment after staging, with and without motion blur on the stage.</summary>
+        static IEnumerator SpentStagePair(FlightCapture.Device d, string dir)
+        {
+            var driver = Object.FindAnyObjectByType<FlightDriver>();
+            if (driver != null) driver.Hold(true);
+            DebrisFx.HoldForCapture = true;
+            foreach (bool on in new[] { true, false })
+            {
+                MotionSmear.Enabled = on;
+                for (int i = 0; i < 3; i++) yield return null;
+                var png = FlightCapture.Png(d, dir, "flight-" + d.Name + "-staging" + (on ? "" : "-no-smear"), _ => { });
+                while (png.MoveNext()) yield return png.Current;
+            }
+            MotionSmear.Enabled = true;
+            DebrisFx.HoldForCapture = false;
+            if (driver != null) driver.Hold(false);
+        }
+
         /// <summary>The open sky between the HUD's top and bottom blocks. One colour over most of it means the sky was not drawn.</summary>
         static void SkyIsShaded(string png, string name, List<string> problems)
         {
@@ -121,12 +152,19 @@ namespace Kestrel.Capture.Tests
             // powered ascent. A fresh save would fly KH-1 First Hop, whose 10 km hop cuts off at T+25.7 and ends the flight.
             var boot = FlightCapture.BootToCount(a => app = a, OrbitalCleared, () => HangarWithAndWithoutTheCurve(first, dir, problems));
             while (boot.MoveNext()) yield return boot.Current;
+            bool stageShot = false;
             foreach (int t in Phases)
             {
                 double last = app.FlightClockForCapture; int still = 0;
                 while (!(app.FlightClockForCapture >= t) && still < StallFrames)
                 {
                     yield return null;
+                    if (!stageShot && SpentStageFlying())
+                    {
+                        stageShot = true;
+                        var pair = SpentStagePair(first, dir);
+                        while (pair.MoveNext()) yield return pair.Current;
+                    }
                     double now = app.FlightClockForCapture;
                     if (now > last) { last = now; still = 0; } else still++;
                 }

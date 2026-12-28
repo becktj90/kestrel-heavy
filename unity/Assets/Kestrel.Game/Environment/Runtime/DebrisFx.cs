@@ -27,7 +27,14 @@ namespace Kestrel.Game.Environment
         Material fragmentMat, sparkMat;
         public MeshRenderer FragmentRenderer(int i) => fragmentRenderers != null && i >= 0 && i < fragmentRenderers.Length ? fragmentRenderers[i] : null;
         public ParticleSystemRenderer SparkRenderer => sparks != null ? sparks.GetComponent<ParticleSystemRenderer>() : null;
-        Mesh cubeMesh, cylinderMesh;
+        Mesh cubeMesh, cylinderMesh, cubeCopies, cylinderCopies;
+        // B8: motion blur on the pieces themselves (MotionSmear). reduce follows the event that threw them.
+        readonly MotionSmear[] rigidSmears = new MotionSmear[DebrisBudgets.RigidSlots];
+        MotionSmear[] fragmentSmears = System.Array.Empty<MotionSmear>();
+        bool reduce;
+        /// <summary>Captures only: debris stands still, so two pictures show the same moment.</summary>
+        public static bool HoldForCapture;
+        public bool Smearing(int rigidSlot) => rigidSmears[rigidSlot] != null && rigidSmears[rigidSlot].Showing;
         System.Action<CinematicEvent> handler;
         static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
 
@@ -69,6 +76,8 @@ namespace Kestrel.Game.Environment
             if (sparkMat != null) Destroy(sparkMat);
             if (cubeMesh != null) Destroy(cubeMesh);
             if (cylinderMesh != null) Destroy(cylinderMesh);
+            if (cubeCopies != null) Destroy(cubeCopies);
+            if (cylinderCopies != null) Destroy(cylinderCopies);
         }
 
         /// <summary>True while the body behind this handle is simulated; the owner of an attached Transform must not pose it then.</summary>
@@ -82,6 +91,22 @@ namespace Kestrel.Game.Environment
             if (slot >= DebrisBudgets.RigidSlots) return;
             adopted[slot] = t;
             if (fallback[slot] != null) fallback[slot].gameObject.SetActive(false);
+            var skin = t.GetComponentInChildren<MeshRenderer>(true);
+            var paint = skin != null ? skin.sharedMaterial : null;
+            AddSmear(slot, t, RigidSize(world.Bodies[slot]), paint != null && paint.HasProperty("_BaseColor") ? paint.GetColor("_BaseColor") : Color.white);
+        }
+
+        /// <summary>Full size of a stage or fairing half: across, along, deep. A half is drawn narrower, as its stand-in is.</summary>
+        static Vector3 RigidSize(in DebrisBody b)
+        {
+            float d = b.Radius * (b.Kind == DebrisKind.Fairing ? 1.2f : 2f);
+            return new Vector3(d, b.Length, d);
+        }
+
+        void AddSmear(int slot, Transform piece, Vector3 size, Color tint)
+        {
+            if (rigidSmears[slot] != null) rigidSmears[slot].Destroy();
+            rigidSmears[slot] = SmearPlan.Runs(MotionSmear.Enabled, builtQuality, reduce) ? MotionSmear.On(piece, cylinderCopies, size, tint) : null;
         }
 
         public void Detach(Transform t)
@@ -94,6 +119,7 @@ namespace Kestrel.Game.Environment
             if (builtQuality < 0 || builtQuality != Quality()) Build(Quality());
             var at = new V3(e.X, e.Y, e.Z);
             var vel = new V3(e.VelX, e.VelY, e.VelZ);
+            if (e.Kind != CinematicKind.DebrisClear) reduce = e.Reduce;
             switch (e.Kind)
             {
                 case CinematicKind.DebrisClear: ClearAll(); break;
@@ -168,6 +194,7 @@ namespace Kestrel.Game.Environment
         {
             world.Clear();
             for (int i = 0; i < adopted.Length; i++) adopted[i] = null;
+            for (int i = 0; i < rigidSmears.Length; i++) { if (rigidSmears[i] != null) rigidSmears[i].Destroy(); rigidSmears[i] = null; }
         }
 
         void Update() => Tick(Time.deltaTime);
@@ -177,7 +204,7 @@ namespace Kestrel.Game.Environment
         {
             if (world == null) return;
             if (world.Live == 0 && !AnyVisible) return;
-            world.Step(dt);
+            if (!HoldForCapture) world.Step(dt);
             Sync();
         }
 
@@ -190,6 +217,7 @@ namespace Kestrel.Game.Environment
             float expo = Mathf.Lerp(1f, 0.7f, night);
             bool any = false;
             int sparkCount = 0;
+            bool smear = SmearPlan.Runs(MotionSmear.Enabled, builtQuality, reduce);
             for (int i = 0; i < bodies.Length; i++)
             {
                 var b = bodies[i];
@@ -197,12 +225,14 @@ namespace Kestrel.Game.Environment
                 {
                     var t = adopted[i] != null ? adopted[i] : fallback[i];
                     if (t == null) continue;
+                    if ((!b.Alive || !smear) && rigidSmears[i] != null) rigidSmears[i].Hide();
                     if (!b.Alive) { if (adopted[i] != null) adopted[i] = null; if (t.gameObject.activeSelf && t == fallback[i]) t.gameObject.SetActive(false); continue; }
                     any = true;
                     if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
                     var q = new Quaternion(b.R.X, b.R.Y, b.R.Z, b.R.W);
                     if (adopted[i] != null) t.SetLocalPositionAndRotation(new Vector3(b.P.X, b.P.Y, b.P.Z), q);
                     else t.SetPositionAndRotation(new Vector3(b.P.X, b.P.Y, b.P.Z), q);
+                    if (smear && rigidSmears[i] != null) rigidSmears[i].Pose(b, RigidSize(b), Color.clear);
                 }
                 else if (b.Kind == DebrisKind.Fragment)
                 {
@@ -218,6 +248,11 @@ namespace Kestrel.Game.Environment
                     var em = DebrisMath.FragmentEmission(b.Temp, expo);
                     block.SetColor(EmissionId, new Color(em.R, em.G, em.B));
                     fragmentRenderers[k].SetPropertyBlock(block);
+                    if (k < fragmentSmears.Length && fragmentSmears[k] != null)
+                    {
+                        if (smear && s > 0.01f) fragmentSmears[k].Pose(b, new Vector3(s, s, s), new Color(em.R, em.G, em.B));
+                        else fragmentSmears[k].Hide();
+                    }
                 }
                 else if (b.Alive && b.Kind == DebrisKind.Spark && sparkCount < sparkBuffer.Length)
                 {
@@ -226,12 +261,17 @@ namespace Kestrel.Game.Environment
                     float fade = Mathf.Clamp01((b.Life - b.Age) * 3f);
                     ref var p = ref sparkBuffer[sparkCount++];
                     p.position = new Vector3(b.P.X, b.P.Y, b.P.Z);
+                    p.velocity = smear ? new Vector3(b.V.X, b.V.Y, b.V.Z) : Vector3.zero;
                     p.startSize = b.Radius * 2f;
                     p.startLifetime = 1f; p.remainingLifetime = 1f;
                     p.startColor = new Color(g.R * expo, g.G * expo, g.B * expo, fade * (0.2f + 0.8f * b.Temp));
                 }
             }
-            if (sparks != null) sparks.SetParticles(sparkBuffer, sparkCount);
+            if (sparks != null)
+            {
+                SparkRenderer.renderMode = smear ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.Billboard;
+                sparks.SetParticles(sparkBuffer, sparkCount);
+            }
             AnyVisible = any;
         }
 
@@ -241,12 +281,15 @@ namespace Kestrel.Game.Environment
         {
             for (int i = 0; i < fragments.Length; i++) if (fragments[i] != null) Destroy(fragments[i].gameObject);
             if (sparks != null) Destroy(sparks.gameObject);
-            for (int i = 0; i < fallback.Length; i++) { if (fallback[i] != null) Destroy(fallback[i].gameObject); fallback[i] = null; adopted[i] = null; }
+            for (int i = 0; i < fallback.Length; i++) { if (fallback[i] != null) Destroy(fallback[i].gameObject); fallback[i] = null; adopted[i] = null; if (rigidSmears[i] != null) rigidSmears[i].Destroy(); rigidSmears[i] = null; }
             world = new DebrisWorld(q);
             if (block == null) block = new MaterialPropertyBlock();
             if (cubeMesh == null) cubeMesh = BuildCube();
             if (cylinderMesh == null) cylinderMesh = BuildCylinder(16);
+            if (cubeCopies == null) cubeCopies = MotionSmear.Copies(cubeMesh, "SmearCube");
+            if (cylinderCopies == null) cylinderCopies = MotionSmear.Copies(cylinderMesh, "SmearCylinder");
             if (fragmentMat == null) fragmentMat = MakeLit();
+            fragmentSmears = new MotionSmear[q >= 2 ? Mathf.Min(SmearPlan.FragmentCap, world.FragmentCap) : 0];
             fragments = new Transform[world.FragmentCap];
             fragmentRenderers = new MeshRenderer[world.FragmentCap];
             for (int i = 0; i < fragments.Length; i++)
@@ -259,6 +302,7 @@ namespace Kestrel.Game.Environment
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 fragments[i] = go.transform; fragmentRenderers[i] = mr;
+                if (i < fragmentSmears.Length) fragmentSmears[i] = MotionSmear.On(go.transform, cubeCopies, Vector3.one, new Color(0.2f, 0.19f, 0.18f));
                 go.SetActive(false);
             }
             sparkBuffer = new ParticleSystem.Particle[world.SparkCap];
@@ -281,6 +325,7 @@ namespace Kestrel.Game.Environment
                 go.SetActive(false);
             }
             fallback[slot].localScale = new Vector3(radius * 2f, length, radius * 2f);
+            AddSmear(slot, fallback[slot], Vector3.one, new Color(0.2f, 0.19f, 0.18f));
         }
 
         ParticleSystem MakeSparks(int cap)
@@ -296,6 +341,7 @@ namespace Kestrel.Game.Environment
             var sh = ps.shape; sh.enabled = false;
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.lengthScale = 1f; r.velocityScale = 0.05f;   // used while sparks smear: 1 m of streak at 20 m/s
             r.shadowCastingMode = ShadowCastingMode.Off;
             if (sparkMat == null) sparkMat = MakeSparkMaterial();
             FxMaterials.Apply(r, sparkMat);
