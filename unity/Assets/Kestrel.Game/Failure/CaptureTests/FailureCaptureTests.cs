@@ -38,7 +38,40 @@ namespace Kestrel.Game.Failure.Capture
             }
         }
 
-        static IEnumerator Shot(string kind, string path)
+        /// <summary>B10's pair for docs/graphics-keywords.md: one break-up, with the Voronoi plates and with the old shards.</summary>
+        [UnityTest, Category("DeviceCapture")]
+        public IEnumerator TheHullShattersIntoPlates()
+        {
+            var dir = Path.Combine(OutDir(), "flight-phase");
+            Directory.CreateDirectory(dir);
+            int tier = QualitySettings.GetQualityLevel();
+            QualitySettings.SetQualityLevel(2, true);
+            try
+            {
+                foreach (bool on in new[] { true, false })
+                {
+                    HullPlates.Enabled = on;
+                    var shot = Shot("structural-maxq", Path.Combine(dir, on ? "breakup.png" : "breakup-no-plates.png"), Hull());
+                    while (shot.MoveNext()) yield return shot.Current;
+                }
+            }
+            finally { HullPlates.Enabled = true; QualitySettings.SetQualityLevel(tier, true); }
+        }
+
+        /// <summary>A plain round hull, 1.6 m in radius, so the plates have a wall to come out of.</summary>
+        static Mesh Hull()
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var mesh = UnityEngine.Object.Instantiate(go.GetComponent<MeshFilter>().sharedMesh);
+            UnityEngine.Object.Destroy(go);
+            var v = mesh.vertices;
+            for (int i = 0; i < v.Length; i++) v[i] = new Vector3(v[i].x * 3.2f, (v[i].y + 1f) * 10f, v[i].z * 3.2f);
+            mesh.vertices = v;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        static IEnumerator Shot(string kind, string path, Mesh hull = null)
         {
             var root = new GameObject("FailureShot");
             var camGo = new GameObject("Cam");
@@ -68,7 +101,7 @@ namespace Kestrel.Game.Failure.Capture
 
             var rocket = new GameObject("Rocket");
             rocket.transform.SetParent(root.transform, false);
-            var mesh = RocketMesh();
+            var mesh = hull != null ? hull : RocketMesh();
             rocket.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = rocket.AddComponent<MeshRenderer>();
             mr.sharedMaterial = Lit(new Color(0.93f, 0.94f, 0.96f));
@@ -122,6 +155,7 @@ namespace Kestrel.Game.Failure.Capture
             if (ps != null) ps.Simulate(0.35f, true, false);
             for (int i = 0; i < 5; i++) yield return null;
             NoDefaultMaterial(rocket, kind, cue.Radius);
+            if (hull != null) Assert.That(rocket.transform.Find("HullPlates") != null, Is.EqualTo(HullPlates.Enabled), "plates follow their switch");
 
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
             {
