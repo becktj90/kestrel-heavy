@@ -2541,9 +2541,10 @@ namespace Kestrel.Slice
                     float fontPx = tags[i].FontPt * upp;
                     label.style.fontSize = fontPx;
                     label.style.unityFontStyleAndWeight = mark.Upcoming ? FontStyle.Bold : FontStyle.Normal;
-                    label.style.left = tags[i].Box.X * upp;
+                    label.style.left = (tags[i].Box.X - 3f) * upp;
                     label.style.top = tags[i].Box.Y * upp;
-                    // Three points of padding each side, outside the width the tag was wrapped for. The width is set, not a maximum:
+                    // Three points of padding each side of the tag's own box, so the text stays where the tag put it and the chip ends
+                    // inside the rail (Tags leaves 4 pt there). The width is set, not a maximum:
                     // a box that shrinks to its text broke single words over two lines (CI t003: "Liftoff" at the SE).
                     label.style.paddingLeft = label.style.paddingRight = 3f * upp;
                     label.style.width = (tags[i].Box.W + 6f) * upp;
