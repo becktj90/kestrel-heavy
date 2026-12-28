@@ -39,6 +39,9 @@ namespace Kestrel.Kit
         /// <summary>The quality tier asks for ground haze ("fog" in data/quality.json). GroundFog draws it.</summary>
         public static bool FogTier { get; set; }
 
+        /// <summary>The quality tier asks for the scattered-light sky ("scatter" in data/quality.json). SkyRig applies it in flight.</summary>
+        public static bool ScatterTier { get; set; }
+
         public static void Set(bool tier)
         {
             _tier = tier;

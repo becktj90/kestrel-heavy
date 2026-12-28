@@ -56,7 +56,7 @@ namespace Kestrel.Game.Environment
         Material _mat;
         Texture2D _stars;
         string _bakedTier;
-        double _altitudeM;
+        double _altitudeM, _scatter;
         bool _artExplicit, _artReady, _sunReady;
         double _elev;
         double _clockKey = double.NaN;
@@ -79,6 +79,7 @@ namespace Kestrel.Game.Environment
         static readonly int GalNId = Shader.PropertyToID("_GalN");
         static readonly int StarTexId = Shader.PropertyToID("_StarTex");
         static readonly int FilmicId = Shader.PropertyToID("_Filmic");
+        static readonly int ScatterId = Shader.PropertyToID("_Scatter"), ScatterSunId = Shader.PropertyToID("_ScatterSun");
         static readonly int StarsId = Shader.PropertyToID("_Stars");
 
         static bool _forced, _cliChecked;
@@ -221,7 +222,9 @@ namespace Kestrel.Game.Environment
                 LoadArt();
                 _artReady = true;
             }
-            Grade = SkyColor.At(_altitudeM, _elev, Art, Weather, null);
+            var graded = SkyColor.At(_altitudeM, _elev, Art, Weather, null);
+            _scatter = Kestrel.Kit.FilmicLook.ScatterTier && Kestrel.Kit.FilmicLook.InFlight ? SkyScatter.Weight(graded, Weather) : 0;
+            Grade = SkyScatter.Applied(graded, _scatter);
             Apply(Grade, _sunDir);
         }
 
@@ -365,6 +368,8 @@ namespace Kestrel.Game.Environment
             _mat.SetColor(SunColorId, Display(g.Sun));
             _mat.SetVector(SunDirId, new Vector4((float)sun.X, (float)sun.Y, (float)sun.Z, (float)g.SunDisc));
             _mat.SetVector(ParamsId, new Vector4((float)g.Haze, (float)g.StarAlpha, (float)g.SunGlow, (float)g.SunDisc));
+            _mat.SetVector(ScatterId, new Vector4((float)_scatter, (float)g.Column, (float)SkyScatter.Haze(g), _scatter > 0 ? (float)SkyScatter.Dip(_altitudeM) : 0f));
+            _mat.SetVector(ScatterSunId, new Vector4((float)SkyScatter.Path(Math.Sin(g.SunElevationDeg * Math.PI / 180)), (float)(1 - g.SpaceT), 0f, 0f));
             _mat.SetVector(MilkyId, new Vector4((float)g.Milky, (float)g.Airglow, Time.time, _stars != null ? 1f : 0f));
             _mat.SetVector(CloudAId, new Vector4((float)g.Cloud0, (float)g.Cloud1, (float)g.Cloud2, (float)g.CloudAlpha));
             _mat.SetVector(CloudHId, new Vector4((float)g.Height0, (float)g.Height1, (float)g.Height2, (float)_altitudeM));
