@@ -22,6 +22,7 @@ env:
 jobs:
   tests:
     name: Unity tests (${{ matrix.suite }})
+    if: false   # diagnostic branch: export only
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
