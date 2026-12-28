@@ -27,6 +27,7 @@ namespace Kestrel.Capture.Tests
             ("bloom", on => Kestrel.Kit.FilmicLook.BloomTier = on),
             ("fog", on => Kestrel.Kit.FilmicLook.FogTier = on),
             ("scatter", on => Kestrel.Kit.FilmicLook.ScatterTier = on),
+            ("swing", on => Kestrel.Kit.CameraSwing.Enabled = on),   // last: switching it off ends the swing
         };
         const int StallFrames = 600;   // 60 s of capture time with no sim progress: something holds the flight
         const int OrbitalCleared = 2;  // Home LAUNCH as if KH-1 and KH-2 were cleared: the KH-3 Tiny Orbit starter
