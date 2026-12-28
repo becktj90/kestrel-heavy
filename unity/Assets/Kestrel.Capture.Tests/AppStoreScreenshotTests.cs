@@ -43,6 +43,28 @@ namespace Kestrel.Capture.Tests
         const int FlyOnStallFrames = 300;         // flight clock not moving
         const float FlyOnMaxWallSeconds = 300f;
 
+        // Nothing is shot between the count and T+60, so the start of the climb is flown without drawing the scene. The CPU
+        // rasteriser on the runner can block for minutes in one draw there (measured: 492 s in one frame of particles at
+        // T+19.9, 147 s at T+0.5), and which draws do it moves with the camera. Drawing resumes about 70 frames before the
+        // shot, so the plume and the smoke are running again by then.
+        const double DrawAgainFromT = 25.0;
+        Camera hiddenCam;
+        int hiddenMask;
+
+        void HideScene()
+        {
+            var cam = Camera.main;
+            if (hiddenCam != null || cam == null) return;
+            hiddenCam = cam; hiddenMask = cam.cullingMask;
+            cam.cullingMask = 0;
+        }
+
+        void ShowScene()
+        {
+            if (hiddenCam != null) hiddenCam.cullingMask = hiddenMask;
+            hiddenCam = null;
+        }
+
         /// <summary>The three App Store screenshot sizes this job produces (pixels, portrait).</summary>
         public static readonly FlightCapture.Device[] StoreSizes =
         {
@@ -82,6 +104,7 @@ namespace Kestrel.Capture.Tests
             HomeFlagsBoot.Loaded = savedLoaded;
             SliceApp.HoldCountForCapture = false;
             RecoveryShow.HoldForCapture = false;
+            ShowScene();
             Time.captureDeltaTime = 0f;
             if (AppShell.Instance != null) UnityEngine.Object.Destroy(AppShell.Instance.gameObject);
 #if UNITY_EDITOR
@@ -269,10 +292,13 @@ namespace Kestrel.Capture.Tests
             var driver = UnityEngine.Object.FindAnyObjectByType<FlightDriver>();
             bool reached = false;
             double last = app.FlightClockForCapture; int still = 0;
+            float climbFrom = Time.realtimeSinceStartup;
+            HideScene();
             for (int f = 0; f < MaxFlightFrames && still < StallFrames; f++)
             {
                 yield return null;
                 double now = app.FlightClockForCapture;
+                if (now >= DrawAgainFromT) ShowScene();
                 if (now >= 60) { reached = true; break; }
                 // !(now <= last), not now > last: the clock is NaN until liftoff (no Sim during the held count), and
                 // NaN > NaN is false, so the old test counted every frame from the count as a stall and gave up 600
@@ -280,6 +306,8 @@ namespace Kestrel.Capture.Tests
                 if (!(now <= last)) { last = now; still = 0; } else still++;
                 if (now > 1 && (still == 30 || still == 300)) TestContext.WriteLine("flight stall: " + StallState(driver));
             }
+            ShowScene();
+            TestContext.WriteLine("climb to T+" + app.FlightClockForCapture.ToString("0.0") + " took " + (Time.realtimeSinceStartup - climbFrom).ToString("0") + " s");
             if (!reached) problems.Add("flight: the flight stopped at T+" + app.FlightClockForCapture.ToString("0.0") + " before T+60 (" + StallState(driver) + ")");
             if (app.FlightClockForCapture >= 5)   // still shot where it stands, so the artifact shows what the flight looked like
             {
